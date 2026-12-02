@@ -19,7 +19,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 ## 0.4
 - [ ] Monorepos: `--each` checks every folder that has its own example file and reports per folder
 - [ ] Config file (`.env-drift.toml`) for ignore lists and extra example files
-- [ ] `--format markdown` for pasting into pull requests and wikis
+- [x] `--format markdown` for pasting into pull requests and wikis
 - [ ] `--format sarif` so findings show up in GitHub code scanning
 - [ ] Group the output by file with `--by-file`
 

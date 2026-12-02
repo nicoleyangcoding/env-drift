@@ -52,6 +52,7 @@ env-drift --example config/.env.sample       # use a different example file
 env-drift --ignore 'DEBUG_*' --ignore LOCAL  # skip names or globs
 env-drift --strict                           # also fail on unused or repeated entries
 env-drift --format json                      # for scripts
+env-drift --format markdown                  # tables to paste into a pull request or wiki
 ```
 
 It also points out entries that appear twice in the example file, or whose names differ only by case (`API_KEY` and `Api_Key`), since only one of them can be the one your code reads.

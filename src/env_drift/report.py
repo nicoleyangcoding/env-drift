@@ -110,16 +110,52 @@ def text(result: Result) -> str:
             lines = ", ".join(str(line) for _, line in group)
             out.append(f"  {label:<{width}}  lines {lines} ({reason})")
         out.append("")
+    out.append(_summary(result))
+    return "\n".join(out)
+
+
+def _summary(result: Result) -> str:
     if not result.missing and not result.unused and not result.repeated:
-        out.append(
-            f"All good: every variable your code reads is in {result.example}, and every entry is used."
-        )
-    else:
-        repeated = f"{len(result.repeated)} repeated, " if result.repeated else ""
-        out.append(
-            f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}"
-            f"{result.documented_and_used} documented and used."
-        )
+        return f"All good: every variable your code reads is in {result.example}, and every entry is used."
+    repeated = f"{len(result.repeated)} repeated, " if result.repeated else ""
+    return (
+        f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}"
+        f"{result.documented_and_used} documented and used."
+    )
+
+
+def _cell(value: str) -> str:
+    return "`" + value.replace("|", "\\|") + "`"
+
+
+def markdown(result: Result) -> str:
+    """Tables for pasting into a pull request, issue or wiki page."""
+    example = _cell(result.example)
+    out = []
+    if result.missing:
+        out += [
+            f"**Missing from {example}** (your code reads these)",
+            "",
+            "| Variable | Read at |",
+            "| --- | --- |",
+        ]
+        for name, uses in result.missing.items():
+            places = list(dict.fromkeys(f"{u.file}:{u.line}" for u in uses))
+            out.append(f"| {_cell(name)} | {', '.join(map(_cell, places))} |")
+        out.append("")
+    if result.unused:
+        out += [f"**Unused in {example}** (nothing reads these)", "", "| Variable | Line |", "| --- | --- |"]
+        out += [f"| {_cell(name)} | {line} |" for name, line in result.unused.items()]
+        out.append("")
+    if result.repeated:
+        out += [f"**Repeated in {example}**", "", "| Variable | Lines | Problem |", "| --- | --- | --- |"]
+        for group in result.repeated:
+            spellings = list(dict.fromkeys(name for name, _ in group))
+            _, reason = _repeat_label(group)
+            lines = ", ".join(str(line) for _, line in group)
+            out.append(f"| {' / '.join(map(_cell, spellings))} | {lines} | {reason} |")
+        out.append("")
+    out.append(_summary(result))
     return "\n".join(out)
 
 

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from . import __version__, example, report, scan
 
+FORMATS = {"text": report.text, "json": report.as_json, "github": report.github, "markdown": report.markdown}
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -24,7 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--ignore", action="append", default=[], metavar="NAME", help="skip a name or glob (repeatable)"
     )
     parser.add_argument("--strict", action="store_true", help="also fail on unused or repeated entries")
-    parser.add_argument("--format", choices=("text", "json", "github"), default="text")
+    parser.add_argument("--format", choices=FORMATS, default="text")
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
 
@@ -59,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         example.optional(text),
         example.repeated(text),
     )
-    print({"text": report.text, "json": report.as_json, "github": report.github}[args.format](result))
+    print(FORMATS[args.format](result))
     return 1 if result.missing or (args.strict and (result.unused or result.repeated)) else 0
 
 

@@ -198,3 +198,32 @@ def test_repeated_entries_report(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "::warning file=.env.example,line=3,title=env-drift::A is already defined on line 1" in out
     assert "line=4,title=env-drift::token differs only by case from TOKEN on line 2" in out
+
+
+def test_markdown_format(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "A=\nOLD=\nA=\n",
+            "src/app.ts": "process.env.A\nprocess.env.STRIPE_KEY\nprocess.env.STRIPE_KEY\n",
+        },
+    )
+    assert cli.main([str(root), "--format", "markdown"]) == 1
+    out = capsys.readouterr().out
+    assert "**Missing from `.env.example`** (your code reads these)" in out
+    assert "| `STRIPE_KEY` | `src/app.ts:2`, `src/app.ts:3` |" in out
+    assert "| `OLD` | 2 |" in out
+    assert "| `A` | 1, 3 | defined 2 times |" in out
+    assert out.rstrip().endswith("1 missing, 1 unused, 1 repeated, 1 documented and used.")
+
+
+def test_markdown_escapes_pipes():
+    use = scan.Use("A", "odd|name.py", 1)
+    result = report.compare([use], {}, ".env.example", [])
+    assert "| `A` | `odd\\|name.py:1` |" in report.markdown(result)
+
+
+def test_markdown_all_good(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "A=\n", "x.py": "os.getenv('A')"})
+    assert cli.main([str(root), "--format", "markdown"]) == 0
+    assert capsys.readouterr().out.startswith("All good")
