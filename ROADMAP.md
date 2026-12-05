@@ -30,7 +30,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] Warn about example values that look like real secrets (long random strings, `sk_live_`, `AKIA`)
 
 ## Later
-- [ ] More languages: Elixir (`System.get_env`), Swift (`ProcessInfo.processInfo.environment`), Dart (`Platform.environment`), Deno `Deno.env.toObject` destructuring
+- [x] More languages: Elixir (`System.get_env`), Swift (`ProcessInfo.processInfo.environment`), Dart (`Platform.environment`), Deno `Deno.env.toObject` destructuring
 - [ ] A pre-commit hook definition (`.pre-commit-hooks.yaml`)
 - [ ] Publish to PyPI so `pipx install env-drift` works
 - [ ] Homebrew formula

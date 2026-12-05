@@ -32,13 +32,16 @@ It exits with status 1 when something is missing, so it works as a check in CI o
 
 | Language | Reads it finds |
 | --- | --- |
-| JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `import.meta.env.X`, `Deno.env.get("X")`, `Bun.env.X` |
+| JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `import.meta.env.X`, `Deno.env.get("X")`, `const { X } = Deno.env.toObject()`, `Bun.env.X` |
 | Python | `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")` |
 | Ruby | `ENV["X"]`, `ENV.fetch("X")` |
 | Go | `os.Getenv("X")`, `os.LookupEnv("X")` |
 | Rust | `env::var("X")`, `env!("X")`, `option_env!("X")` |
 | PHP | `getenv("X")`, `env("X")`, `$_ENV["X"]` |
 | Java, Kotlin, Scala, C# | `System.getenv("X")`, `Environment.GetEnvironmentVariable("X")` |
+| Elixir | `System.get_env("X")`, `System.fetch_env("X")`, `System.fetch_env!("X")` |
+| Swift | `ProcessInfo.processInfo.environment["X"]` |
+| Dart | `Platform.environment["X"]` |
 
 The example file is the first of `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `example.env` or `.env.defaults` it finds, or whatever you pass with `--example`.
 

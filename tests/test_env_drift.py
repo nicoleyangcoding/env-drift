@@ -40,7 +40,20 @@ def names(text: str, file: str) -> list[str]:
         ("a.php", "env('APP_KEY'); getenv(\"MAIL_HOST\"); $_ENV['QUEUE']", ["APP_KEY", "MAIL_HOST", "QUEUE"]),
         ("A.java", 'System.getenv("JAVA_KEY")', ["JAVA_KEY"]),
         ("A.cs", 'Environment.GetEnvironmentVariable("CS_KEY")', ["CS_KEY"]),
+        ("a.ts", "const { DENO_A, DENO_B: b } = Deno.env.toObject()", ["DENO_A", "DENO_B"]),
+        (
+            "config/runtime.exs",
+            'System.get_env("PHX_HOST"); System.fetch_env!("SECRET_KEY_BASE"); System.fetch_env("POOL")',
+            ["PHX_HOST", "SECRET_KEY_BASE", "POOL"],
+        ),
+        ("App.swift", 'ProcessInfo.processInfo.environment["SWIFT_KEY"]', ["SWIFT_KEY"]),
+        (
+            "main.dart",
+            "Platform.environment['DART_KEY'] ?? Platform.environment[\"DART_URL\"]",
+            ["DART_KEY", "DART_URL"],
+        ),
         ("a.ts", "const key = process.env[name]", []),
+        ("a.ts", "const { X } = process.envelope", []),
         ("notes.md", "process.env.NOT_CODE", []),
     ],
 )

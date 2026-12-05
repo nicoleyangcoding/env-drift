@@ -33,6 +33,9 @@ LANGUAGES = {
     "php": _compile(rf"\b(?:getenv|env)\(\s*{Q}{NAME}{Q}", rf"\$_ENV\[\s*{Q}{NAME}{Q}"),
     "jvm": _compile(rf"\bSystem\.getenv\(\s*\"{NAME}\""),
     "cs": _compile(rf"\bEnvironment\.GetEnvironmentVariable\(\s*\"{NAME}\""),
+    "ex": _compile(rf"\bSystem\.(?:get_env|fetch_env!?)\(\s*\"{NAME}\""),
+    "swift": _compile(rf"\bProcessInfo\.processInfo\.environment\[\s*\"{NAME}\"\s*\]"),
+    "dart": _compile(rf"\bPlatform\.environment\[\s*['\"]{NAME}['\"]\s*\]"),
 }
 SUFFIXES = {
     **dict.fromkeys(
@@ -45,10 +48,15 @@ SUFFIXES = {
     ".php": "php",
     **dict.fromkeys((".java", ".kt", ".kts", ".scala"), "jvm"),
     ".cs": "cs",
+    **dict.fromkeys((".ex", ".exs"), "ex"),
+    ".swift": "swift",
+    ".dart": "dart",
 }
 
 # const { API_URL, TOKEN: token, DEBUG = "0" } = process.env
-_DESTRUCTURE = re.compile(r"\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|Bun\.env)\b")
+_DESTRUCTURE = re.compile(
+    r"\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|Bun\.env|Deno\.env\.toObject\(\s*\))(?![\w.])"
+)
 _IGNORE = re.compile(r"env-drift:\s*ignore\b", re.IGNORECASE)
 
 SKIP_DIRS = {
