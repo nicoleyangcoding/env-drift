@@ -42,6 +42,9 @@ It exits with status 1 when something is missing, so it works as a check in CI o
 | Elixir | `System.get_env("X")`, `System.fetch_env("X")`, `System.fetch_env!("X")` |
 | Swift | `ProcessInfo.processInfo.environment["X"]` |
 | Dart | `Platform.environment["X"]` |
+| Docker Compose | `${X}`, `${X:-default}`, `$X`, and `- X` or `X:` with no value under `environment:` |
+
+Compose files are found by name: `compose.yaml`, `docker-compose.yml` and variants like `docker-compose.override.yml`. An `environment:` entry with a fixed value, like `LOG_LEVEL: info`, isn't a read, so it's never reported.
 
 The example file is the first of `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `example.env` or `.env.defaults` it finds, or whatever you pass with `--example`.
 

@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-09
+
+### Added
+- Docker Compose files: `${X}`, `${X:-default}` and `$X` interpolation, plus names passed through with no value under `environment:` (`- X` or `X:`), count as reads
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

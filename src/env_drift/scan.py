@@ -59,6 +59,14 @@ _DESTRUCTURE = re.compile(
 )
 _IGNORE = re.compile(r"env-drift:\s*ignore\b", re.IGNORECASE)
 
+# docker-compose.yml, compose.yaml, docker-compose.override.yml and so on.
+_COMPOSE_FILE = re.compile(r"(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml", re.IGNORECASE)
+# ${X}, ${X:-default}, ${X?error} and $X. Compose treats $$ as a literal dollar sign.
+_COMPOSE_READ = re.compile(rf"(?<!\$)(?:\$\$)*\$(?:\{{{NAME}(?=[}}:?+-])|{NAME})")
+_COMPOSE_ENV_BLOCK = re.compile(r"^(\s*)environment:\s*(?:#.*)?$")
+# A name with no value under environment: passes the host's variable through to the container.
+_COMPOSE_PASS_THROUGH = re.compile(rf"^\s*(?:-\s*['\"]?{NAME}['\"]?|{NAME}:)\s*(?:#.*)?$")
+
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -96,10 +104,43 @@ def _destructured(line: str) -> list[str]:
     return names
 
 
+def language_of(file: str) -> str | None:
+    path = Path(file)
+    if _COMPOSE_FILE.fullmatch(path.name):
+        return "compose"
+    return SUFFIXES.get(path.suffix.lower())
+
+
+def _compose_uses(text: str, file: str) -> list[Use]:
+    found = []
+    block_indent = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        # List items may sit at the same indent as their environment: key.
+        if block_indent is not None and indent <= block_indent:
+            if indent < block_indent or not stripped.startswith("-"):
+                block_indent = None
+        names = [m.group(1) or m.group(2) for m in _COMPOSE_READ.finditer(line)]
+        entry = _COMPOSE_PASS_THROUGH.match(line) if block_indent is not None else None
+        if entry:
+            names.append(entry.group(1) or entry.group(2))
+        start = _COMPOSE_ENV_BLOCK.match(line)
+        if start:
+            block_indent = len(start.group(1))
+        if not _IGNORE.search(line):
+            found += [Use(name, file, number) for name in dict.fromkeys(names)]
+    return found
+
+
 def scan_text(text: str, file: str) -> list[Use]:
-    language = SUFFIXES.get(Path(file).suffix.lower())
+    language = language_of(file)
     if not language:
         return []
+    if language == "compose":
+        return _compose_uses(text, file)
     patterns = LANGUAGES[language]
     found = []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -129,7 +170,7 @@ def source_files(root: Path) -> list[Path]:
     return sorted(
         p
         for p in paths
-        if p.suffix.lower() in SUFFIXES
+        if language_of(p.name)
         and not SKIP_DIRS.intersection(p.relative_to(root).parts)
         and p.is_file()
         and p.stat().st_size <= MAX_BYTES

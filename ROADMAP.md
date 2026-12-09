@@ -7,7 +7,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] `--fix --remove-unused`: comment out unused entries instead of deleting them
 - [x] Read `# env-drift: optional` on an example line to mark a variable as allowed-unused
 - [x] An inline `env-drift: ignore` comment on a code line to skip that read
-- [ ] Count reads in `docker-compose.yml` (`${NAME}` and `environment:` keys) as uses
+- [x] Count reads in `docker-compose.yml` (`${NAME}` and `environment:` keys) as uses
 
 ## 0.3
 - [ ] Python: `os.environ.setdefault("X", ...)` and pydantic `BaseSettings` field names

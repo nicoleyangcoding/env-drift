@@ -240,3 +240,78 @@ def test_markdown_all_good(tmp_path, capsys):
     root = project(tmp_path, {".env.example": "A=\n", "x.py": "os.getenv('A')"})
     assert cli.main([str(root), "--format", "markdown"]) == 0
     assert capsys.readouterr().out.startswith("All good")
+
+
+COMPOSE = """services:
+  api:
+    image: "app:${APP_TAG:-latest}"
+    command: sh -c "echo $$NOT_READ && serve --port $PORT"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:?set it}
+      - STRIPE_KEY
+      - "SENTRY_DSN"
+      - FIXED=1
+    ports:
+      - "8080:80"
+  worker:
+    environment:
+      REDIS_URL:
+      LOG_LEVEL: info
+      # COMMENTED:
+      QUEUE: ${QUEUE_NAME}
+      LOCAL_ONLY:  # env-drift: ignore
+    volumes:
+      - data:/data
+"""
+
+
+def test_compose_reads():
+    assert [(u.name, u.line) for u in scan.scan_text(COMPOSE, "docker-compose.yml")] == [
+        ("APP_TAG", 3),
+        ("PORT", 4),
+        ("DATABASE_URL", 6),
+        ("STRIPE_KEY", 7),
+        ("SENTRY_DSN", 8),
+        ("REDIS_URL", 14),
+        ("QUEUE_NAME", 17),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("file", "language"),
+    [
+        ("docker-compose.yml", "compose"),
+        ("compose.yaml", "compose"),
+        ("deploy/docker-compose.override.yml", "compose"),
+        ("Compose.prod.YML", "compose"),
+        ("my-compose.yml", None),
+        ("config.yml", None),
+    ],
+)
+def test_compose_file_names(file, language):
+    assert scan.language_of(file) == language
+
+
+def test_compose_escaped_dollars():
+    assert names('x: "$$A $$$B ${C} $${D}"', "compose.yml") == ["B", "C"]
+
+
+def test_compose_environment_list_at_key_indent():
+    text = "services:\n  a:\n    environment:\n    - PASSED\n    command: run\n    - NOT_ENV\n"
+    assert names(text, "compose.yml") == ["PASSED"]
+
+
+def test_compose_counts_as_use(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "POSTGRES_PASSWORD=\nAPI_URL=\n",
+            "compose.yaml": "services:\n  db:\n    environment:\n      - POSTGRES_PASSWORD\n"
+            "      - MISSING=${MISSING}\n",
+            "app.py": "os.getenv('API_URL')",
+        },
+    )
+    assert cli.main([str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "MISSING" in out and "compose.yaml:5" in out
+    assert "1 missing, 0 unused, 2 documented and used." in out
