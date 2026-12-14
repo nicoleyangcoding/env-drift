@@ -56,9 +56,19 @@ It skips files git ignores, plus `node_modules`, virtual environments and build 
 env-drift services/api                       # check one folder of a monorepo
 env-drift --example config/.env.sample       # use a different example file
 env-drift --ignore 'DEBUG_*' --ignore LOCAL  # skip names or globs
+env-drift --fix                              # add missing names to the example file
 env-drift --strict                           # also fail on unused or repeated entries
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
+```
+
+`--fix` adds each missing name to the end of the example file with an empty value, so all that's left is to fill in a sensible placeholder. Nothing already in the file changes:
+
+```
+# used in api/webhooks.ts
+STRIPE_WEBHOOK_SECRET=
+# used in src/sentry.ts, worker/main.py
+SENTRY_DSN=
 ```
 
 It also points out entries that appear twice in the example file, or whose names differ only by case (`API_KEY` and `Api_Key`), since only one of them can be the one your code reads.
@@ -97,7 +107,7 @@ Missing variables are marked on the exact line of the pull request, and the summ
 
 ## Privacy
 
-It only reads variable *names* from your example file and source code. It never opens `.env` itself, never prints values, and makes no network requests.
+It only reads variable *names* from your example file and source code. It never opens `.env` itself, never prints values, and makes no network requests. It only writes to a file when you pass `--fix`, and then only to the example file.
 
 ## Contributing
 

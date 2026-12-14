@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--ignore", action="append", default=[], metavar="NAME", help="skip a name or glob (repeatable)"
     )
     parser.add_argument("--strict", action="store_true", help="also fail on unused or repeated entries")
+    parser.add_argument("--fix", action="store_true", help="add missing names to the example file")
     parser.add_argument("--format", choices=FORMATS, default="text")
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
@@ -52,15 +53,21 @@ def main(argv: list[str] | None = None) -> int:
         shown = path.resolve().relative_to(root).as_posix()
     except ValueError:
         shown = str(path)
-    text = path.read_text(encoding="utf-8")
-    result = report.compare(
-        scan.scan(root),
-        example.parse(text),
-        shown,
-        args.ignore,
-        example.optional(text),
-        example.repeated(text),
-    )
+    uses = scan.scan(root)
+
+    def check() -> report.Result:
+        text = path.read_text(encoding="utf-8")
+        return report.compare(
+            uses, example.parse(text), shown, args.ignore, example.optional(text), example.repeated(text)
+        )
+
+    result = check()
+    if args.fix and result.missing:
+        missing = {name: list(dict.fromkeys(u.file for u in found)) for name, found in result.missing.items()}
+        # Bytes keep the file's own line endings.
+        path.write_bytes(example.add(path.read_bytes().decode("utf-8"), missing).encode("utf-8"))
+        print(f"Added to {shown}: {', '.join(missing)}", file=sys.stderr)
+        result = check()
     print(FORMATS[args.format](result))
     return 1 if result.missing or (args.strict and (result.unused or result.repeated)) else 0
 

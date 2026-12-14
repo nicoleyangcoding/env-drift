@@ -44,3 +44,16 @@ def repeated(text: str) -> list[list[tuple[str, int]]]:
         if match:
             groups.setdefault(match.group(1).upper(), []).append((match.group(1), number))
     return [group for group in groups.values() if len(group) > 1]
+
+
+def add(text: str, missing: dict[str, list[str]]) -> str:
+    """Append empty entries for missing names, each under a comment saying which files read it."""
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = [""] if text.strip() else []
+    for name, files in missing.items():
+        shown = ", ".join(files[:3]) + (f" (+{len(files) - 3} more)" if len(files) > 3 else "")
+        # On its own line: some tools read "X=  # comment" as a value.
+        lines += [f"# used in {shown}", f"{name}="]
+    if text and not text.endswith("\n"):
+        text += eol
+    return text + "".join(line + eol for line in lines)

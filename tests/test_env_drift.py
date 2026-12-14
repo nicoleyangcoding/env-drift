@@ -315,3 +315,36 @@ def test_compose_counts_as_use(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "MISSING" in out and "compose.yaml:5" in out
     assert "1 missing, 0 unused, 2 documented and used." in out
+
+
+def test_fix_adds_missing_names(tmp_path, capsys):
+    before = "# Payments\nSTRIPE_KEY=sk_test_xxx  # ask in chat\nOLD=1"
+    root = project(
+        tmp_path,
+        {
+            ".env.example": before,
+            "app.py": "os.getenv('STRIPE_KEY')\nos.getenv('DB_URL')\nos.getenv('DB_URL')\nos.getenv('SKIP_ME')",
+            "web.ts": "process.env.DB_URL; process.env.API_URL",
+        },
+    )
+    assert cli.main([str(root), "--fix", "--ignore", "SKIP_*"]) == 0
+    captured = capsys.readouterr()
+    assert "Added to .env.example: API_URL, DB_URL" in captured.err
+    assert "0 missing, 1 unused, 3 documented and used." in captured.out
+    fixed = (root / ".env.example").read_text()
+    assert fixed == before + "\n\n# used in web.ts\nAPI_URL=\n# used in app.py, web.ts\nDB_URL=\n"
+
+    assert cli.main([str(root), "--fix", "--ignore", "SKIP_*", "--strict"]) == 1
+    assert "Added" not in capsys.readouterr().err
+    assert (root / ".env.example").read_text() == fixed
+
+
+def test_fix_keeps_json_output_valid(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "", "app.py": "os.getenv('A')"})
+    assert cli.main([str(root), "--fix", "--format", "json"]) == 0
+    assert json.loads(capsys.readouterr().out)["missing"] == []
+
+
+def test_add_keeps_line_endings_and_shortens_long_lists():
+    assert example.add("A=1\r\n", {"B": ["b.py"]}) == "A=1\r\n\r\n# used in b.py\r\nB=\r\n"
+    assert example.add("", {"B": ["1", "2", "3", "4", "5"]}) == "# used in 1, 2, 3 (+2 more)\nB=\n"
