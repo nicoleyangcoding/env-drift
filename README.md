@@ -26,7 +26,7 @@ cd your-project
 env-drift
 ```
 
-It exits with status 1 when something is missing, so it works as a check in CI or a pre-commit hook.
+It exits with status 1 when something is missing, so it works as a check in [CI](#github-action) or a [pre-commit hook](#pre-commit).
 
 ## What it understands
 
@@ -57,6 +57,7 @@ env-drift services/api                       # check one folder of a monorepo
 env-drift --example config/.env.sample       # use a different example file
 env-drift --ignore 'DEBUG_*' --ignore LOCAL  # skip names or globs
 env-drift --fix                              # add missing names to the example file
+env-drift --fix --remove-unused              # also comment out entries nothing reads
 env-drift --strict                           # also fail on unused or repeated entries
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
@@ -71,7 +72,13 @@ STRIPE_WEBHOOK_SECRET=
 SENTRY_DSN=
 ```
 
-It also points out entries that appear twice in the example file, or whose names differ only by case (`API_KEY` and `Api_Key`), since only one of them can be the one your code reads.
+Add `--remove-unused` to comment out the entries nothing reads. They're kept as comments rather than deleted, so you can bring one back by removing the `#`:
+
+```
+# LEGACY_API_URL=https://old.example.com
+```
+
+env-drift also points out entries that appear twice in the example file, or whose names differ only by case (`API_KEY` and `Api_Key`), since only one of them can be the one your code reads.
 
 Some entries are fine to leave unused, like a setting only one deploy needs. Mark them in the example file and they won't be reported:
 
@@ -100,6 +107,20 @@ jobs:
 ```
 
 Missing variables are marked on the exact line of the pull request, and the summary lands on the job page. Inputs: `path`, `example`, `ignore` (space-separated), `strict` (`true`/`false`).
+
+## pre-commit
+
+To check before every commit, add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/nicoleyangcoding/env-drift
+    rev: v0.8.0
+    hooks:
+      - id: env-drift
+```
+
+Pass options with `args`, for example `args: [--strict, --ignore, "DEBUG_*"]`.
 
 ## Limits
 

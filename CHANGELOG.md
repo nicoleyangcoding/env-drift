@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-21
+
+### Added
+- `--fix --remove-unused` comments out example entries nothing reads, including values that span several lines
+- pre-commit hook definition, so `env-drift` can be used from `.pre-commit-config.yaml`
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

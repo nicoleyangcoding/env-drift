@@ -1,0 +1,7 @@
+- id: env-drift
+  name: env-drift
+  description: Check that .env.example lists the environment variables your code reads.
+  entry: env-drift
+  language: python
+  pass_filenames: false
+  always_run: true

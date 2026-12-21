@@ -27,13 +27,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--strict", action="store_true", help="also fail on unused or repeated entries")
     parser.add_argument("--fix", action="store_true", help="add missing names to the example file")
+    parser.add_argument(
+        "--remove-unused", action="store_true", help="with --fix, also comment out entries nothing reads"
+    )
     parser.add_argument("--format", choices=FORMATS, default="text")
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.remove_unused and not args.fix:
+        parser.error("--remove-unused only works together with --fix")
     root = Path(args.path).resolve()
     if not root.is_dir():
         print(f"env-drift: {args.path} is not a folder", file=sys.stderr)
@@ -62,11 +68,18 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     result = check()
-    if args.fix and result.missing:
+    unused = result.unused if args.remove_unused else {}
+    if args.fix and (result.missing or unused):
         missing = {name: list(dict.fromkeys(u.file for u in found)) for name, found in result.missing.items()}
         # Bytes keep the file's own line endings.
-        path.write_bytes(example.add(path.read_bytes().decode("utf-8"), missing).encode("utf-8"))
-        print(f"Added to {shown}: {', '.join(missing)}", file=sys.stderr)
+        text = example.comment_out(path.read_bytes().decode("utf-8"), unused)
+        if missing:
+            text = example.add(text, missing)
+        path.write_bytes(text.encode("utf-8"))
+        if unused:
+            print(f"Commented out in {shown}: {', '.join(unused)}", file=sys.stderr)
+        if missing:
+            print(f"Added to {shown}: {', '.join(missing)}", file=sys.stderr)
         result = check()
     print(FORMATS[args.format](result))
     return 1 if result.missing or (args.strict and (result.unused or result.repeated)) else 0

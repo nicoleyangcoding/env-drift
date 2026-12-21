@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Container
 from pathlib import Path
 
 CANDIDATES = (".env.example", ".env.sample", ".env.template", ".env.dist", "example.env", ".env.defaults")
@@ -44,6 +45,33 @@ def repeated(text: str) -> list[list[tuple[str, int]]]:
         if match:
             groups.setdefault(match.group(1).upper(), []).append((match.group(1), number))
     return [group for group in groups.values() if len(group) > 1]
+
+
+def comment_out(text: str, names: Container[str]) -> str:
+    """Turn every entry for the given names into a comment, including values that span lines."""
+    lines = text.splitlines(keepends=True)
+    index = 0
+    while index < len(lines):
+        match = _LINE.match(lines[index])
+        if not match:
+            index += 1
+            continue
+        end = _entry_end(lines, index, match.end())
+        if match.group(1) in names:
+            lines[index:end] = [f"# {line}" for line in lines[index:end]]
+        index = end
+    return "".join(lines)
+
+
+def _entry_end(lines: list[str], start: int, value_at: int) -> int:
+    """The index just past an entry, which is more than one line on when a quoted value stays open."""
+    value = lines[start][value_at:].strip()
+    quote = value[:1]
+    if quote in ("'", '"', "`") and quote not in value[1:]:
+        for index in range(start + 1, len(lines)):
+            if quote in lines[index]:
+                return index + 1
+    return start + 1
 
 
 def add(text: str, missing: dict[str, list[str]]) -> str:

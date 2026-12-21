@@ -4,7 +4,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 
 ## 0.2
 - [x] `--fix`: append missing names to the example file, each with an empty value and a `# used in <file>` comment
-- [ ] `--fix --remove-unused`: comment out unused entries instead of deleting them
+- [x] `--fix --remove-unused`: comment out unused entries instead of deleting them
 - [x] Read `# env-drift: optional` on an example line to mark a variable as allowed-unused
 - [x] An inline `env-drift: ignore` comment on a code line to skip that read
 - [x] Count reads in `docker-compose.yml` (`${NAME}` and `environment:` keys) as uses
@@ -31,7 +31,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 
 ## Later
 - [x] More languages: Elixir (`System.get_env`), Swift (`ProcessInfo.processInfo.environment`), Dart (`Platform.environment`), Deno `Deno.env.toObject` destructuring
-- [ ] A pre-commit hook definition (`.pre-commit-hooks.yaml`)
+- [x] A pre-commit hook definition (`.pre-commit-hooks.yaml`)
 - [ ] Publish to PyPI so `pipx install env-drift` works
 - [ ] Homebrew formula
 - [ ] Generate a table of variables (name, where it's used, comment from the example) for the README

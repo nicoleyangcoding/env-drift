@@ -348,3 +348,58 @@ def test_fix_keeps_json_output_valid(tmp_path, capsys):
 def test_add_keeps_line_endings_and_shortens_long_lists():
     assert example.add("A=1\r\n", {"B": ["b.py"]}) == "A=1\r\n\r\n# used in b.py\r\nB=\r\n"
     assert example.add("", {"B": ["1", "2", "3", "4", "5"]}) == "# used in 1, 2, 3 (+2 more)\nB=\n"
+
+
+def test_fix_remove_unused_comments_entries_out(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "A=\nOLD=1\nexport OLD=2\nKEEP=  # env-drift: optional\nLOCAL=\n",
+            "app.py": "os.getenv('A')\nos.getenv('NEW')",
+        },
+    )
+    args = [str(root), "--fix", "--remove-unused", "--strict", "--ignore", "LOCAL"]
+    assert cli.main(args) == 0
+    captured = capsys.readouterr()
+    assert "Commented out in .env.example: OLD\n" in captured.err
+    assert "Added to .env.example: NEW\n" in captured.err
+    assert "All good" in captured.out
+    fixed = (root / ".env.example").read_text()
+    assert fixed == (
+        "A=\n# OLD=1\n# export OLD=2\nKEEP=  # env-drift: optional\nLOCAL=\n\n# used in app.py\nNEW=\n"
+    )
+
+    assert cli.main(args) == 0
+    assert capsys.readouterr().err == ""
+    assert (root / ".env.example").read_text() == fixed
+
+
+def test_fix_leaves_unused_entries_without_the_flag(tmp_path):
+    root = project(tmp_path, {".env.example": "OLD=\n", "app.py": "os.getenv('A')"})
+    assert cli.main([str(root), "--fix"]) == 0
+    assert (root / ".env.example").read_text().startswith("OLD=\n")
+
+
+def test_remove_unused_needs_fix(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "OLD=\n"})
+    with pytest.raises(SystemExit) as error:
+        cli.main([str(root), "--remove-unused"])
+    assert error.value.code == 2
+    assert "--fix" in capsys.readouterr().err
+    assert (root / ".env.example").read_text() == "OLD=\n"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("OLD=1\r\nA=\r\n", "# OLD=1\r\nA=\r\n"),
+        ("A=\nOLD=1", "A=\n# OLD=1"),
+        ('OLD="one\ntwo\nthree"\nA=\n', '# OLD="one\n# two\n# three"\nA=\n'),
+        ("OLD='one line'\nA=\n", "# OLD='one line'\nA=\n"),
+        ('OLD="never closed\nA=\n', '# OLD="never closed\nA=\n'),
+        ('A="one\nOLD=inside a value\n"\n', 'A="one\nOLD=inside a value\n"\n'),
+        ("# OLD=1\nOLDER=\n", "# OLD=1\nOLDER=\n"),
+    ],
+)
+def test_comment_out(before, after):
+    assert example.comment_out(before, {"OLD"}) == after
