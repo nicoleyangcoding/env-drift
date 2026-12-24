@@ -26,7 +26,7 @@ JS = _compile(
 )
 LANGUAGES = {
     "js": JS,
-    "py": _compile(rf"\b(?:environ(?:\.get)?|getenv)\s*[\[(]\s*{Q}{NAME}{Q}"),
+    "py": _compile(rf"\b(?:environ(?:\.get|\.setdefault)?|getenv)\s*[\[(]\s*{Q}{NAME}{Q}"),
     "rb": _compile(rf"\bENV(?:\.fetch\(\s*|\[\s*){Q}{NAME}{Q}"),
     "go": _compile(rf"\bos\.(?:Getenv|LookupEnv)\(\s*\"{NAME}\""),
     "rs": _compile(rf"\b(?:env::var(?:_os)?\(|env!\(|option_env!\()\s*\"{NAME}\""),
@@ -57,6 +57,11 @@ SUFFIXES = {
 _DESTRUCTURE = re.compile(
     r"\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|Bun\.env|Deno\.env\.toObject\(\s*\))(?![\w.])"
 )
+# pydantic-settings fills each field of a BaseSettings class from the variable of the same name.
+_SETTINGS_CLASS = re.compile(r"^(\s*)class\s+\w+\s*\(([^)]*)\)\s*:")
+_SETTINGS_FIELD = re.compile(rf"^{NAME}\s*:(?!=)\s*(.*)$")
+_SETTINGS_ALIAS = re.compile(rf"\b(?:validation_)?alias\s*=\s*['\"]{NAME}['\"]")
+_SETTINGS_PREFIX = re.compile(r"\benv_prefix\s*=\s*['\"]([A-Za-z0-9_]*)['\"]")
 _IGNORE = re.compile(r"env-drift:\s*ignore\b", re.IGNORECASE)
 
 # docker-compose.yml, compose.yaml, docker-compose.override.yml and so on.
@@ -135,6 +140,45 @@ def _compose_uses(text: str, file: str) -> list[Use]:
     return found
 
 
+def _settings_uses(text: str, file: str) -> list[Use]:
+    found = []
+    lines = text.splitlines()
+    number = 0
+    while number < len(lines):
+        header = _SETTINGS_CLASS.match(lines[number])
+        number += 1
+        if not header or not re.search(r"\bBaseSettings\b", header.group(2)):
+            continue
+        class_indent = len(header.group(1))
+        body_indent = None
+        prefix = ""
+        fields = []
+        while number < len(lines):
+            line = lines[number]
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                number += 1
+                continue
+            indent = len(line) - len(line.lstrip())
+            if indent <= class_indent:
+                break
+            number += 1
+            prefix_match = _SETTINGS_PREFIX.search(line)
+            if prefix_match:
+                prefix = prefix_match.group(1)
+            body_indent = body_indent or indent
+            field = _SETTINGS_FIELD.match(stripped) if indent == body_indent else None
+            if not field or field.group(1).startswith("_") or field.group(1) == "model_config":
+                continue
+            if field.group(2).startswith("ClassVar") or _IGNORE.search(line):
+                continue
+            alias = _SETTINGS_ALIAS.search(field.group(2))
+            fields.append((alias.group(1) if alias else None, field.group(1), number))
+        for alias, name, line_number in fields:
+            found.append(Use(alias or (prefix + name).upper(), file, line_number))
+    return found
+
+
 def scan_text(text: str, file: str) -> list[Use]:
     language = language_of(file)
     if not language:
@@ -150,6 +194,8 @@ def scan_text(text: str, file: str) -> list[Use]:
         if language == "js":
             names += _destructured(line)
         found += [Use(name, file, number) for name in dict.fromkeys(names)]
+    if language == "py":
+        found = sorted(found + _settings_uses(text, file), key=lambda use: use.line)
     return found
 
 

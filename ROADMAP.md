@@ -10,7 +10,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [x] Count reads in `docker-compose.yml` (`${NAME}` and `environment:` keys) as uses
 
 ## 0.3
-- [ ] Python: `os.environ.setdefault("X", ...)` and pydantic `BaseSettings` field names
+- [x] Python: `os.environ.setdefault("X", ...)` and pydantic `BaseSettings` field names
 - [ ] JavaScript: `env.X` after `const env = process.env`, and `zod`/`envalid`/`t3-env` schemas
 - [ ] Next.js: warn when a `NEXT_PUBLIC_` name is read in server-only files, and the reverse
 - [ ] Vite: warn when client code reads a name without the `VITE_` prefix (it will be undefined)

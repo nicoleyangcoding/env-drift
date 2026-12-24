@@ -34,6 +34,11 @@ def names(text: str, file: str) -> list[str]:
             ["DB_URL", "DB_POOL", "DB_USER"],
         ),
         ("a.py", "from os import environ, getenv; environ['A']; getenv('B')", ["A", "B"]),
+        (
+            "a.py",
+            'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "site.settings")',
+            ["DJANGO_SETTINGS_MODULE"],
+        ),
         ("a.rb", 'ENV["RAILS_KEY"]; ENV.fetch("REDIS_URL")', ["RAILS_KEY", "REDIS_URL"]),
         ("main.go", 'os.Getenv("PORT"); os.LookupEnv("GO_SECRET")', ["PORT", "GO_SECRET"]),
         ("main.rs", 'env::var("RUST_KEY"); env!("BUILD_ID")', ["RUST_KEY", "BUILD_ID"]),
@@ -182,6 +187,56 @@ def test_optional_entries_are_not_unused(tmp_path, capsys):
 )
 def test_inline_ignore(file, text):
     assert names(text, file) == []
+
+
+SETTINGS = """\
+from typing import ClassVar
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    \"\"\"App settings.\"\"\"
+
+    model_config = SettingsConfigDict(env_prefix="app_")
+
+    database_url: str
+    debug: bool = False
+    api_key: str = Field(alias="STRIPE_KEY")
+    local_path: str = ""  # env-drift: ignore
+    _cache: dict = {}
+    registry: ClassVar[dict] = {}
+
+    def url(self) -> str:
+        timeout: int = 3
+        return self.database_url
+
+
+class Plain:
+    name: str
+
+
+class Worker(pydantic_settings.BaseSettings):
+    queue: str
+
+    class Config:
+        env_prefix = "WORKER_"
+"""
+
+
+def test_pydantic_settings_fields():
+    assert [(u.name, u.line) for u in scan.scan_text(SETTINGS, "config.py")] == [
+        ("APP_DATABASE_URL", 12),
+        ("APP_DEBUG", 13),
+        ("STRIPE_KEY", 14),
+        ("WORKER_QUEUE", 29),
+    ]
+
+
+def test_pydantic_settings_mixed_with_reads():
+    text = 'import os\nos.getenv("A")\nclass S(BaseSettings):\n    b: str\nos.environ["C"]\n'
+    assert [(u.name, u.line) for u in scan.scan_text(text, "s.py")] == [("A", 2), ("B", 4), ("C", 5)]
 
 
 def test_inline_ignore_only_skips_its_own_line():

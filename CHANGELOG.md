@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-24
+
+### Added
+- Python: `os.environ.setdefault("X", ...)` counts as a read
+- Python: fields of a pydantic `BaseSettings` class count as reads of the matching upper-case names, with `env_prefix` and `alias`/`validation_alias` taken into account
+
 ## [0.8.0] - 2026-12-21
 
 ### Added

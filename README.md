@@ -33,7 +33,7 @@ It exits with status 1 when something is missing, so it works as a check in [CI]
 | Language | Reads it finds |
 | --- | --- |
 | JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `import.meta.env.X`, `Deno.env.get("X")`, `const { X } = Deno.env.toObject()`, `Bun.env.X` |
-| Python | `os.environ["X"]`, `os.environ.get("X")`, `os.getenv("X")` |
+| Python | `os.environ["X"]`, `os.environ.get("X")`, `os.environ.setdefault("X", ...)`, `os.getenv("X")`, and the fields of a pydantic `BaseSettings` class |
 | Ruby | `ENV["X"]`, `ENV.fetch("X")` |
 | Go | `os.Getenv("X")`, `os.LookupEnv("X")` |
 | Rust | `env::var("X")`, `env!("X")`, `option_env!("X")` |
@@ -43,6 +43,8 @@ It exits with status 1 when something is missing, so it works as a check in [CI]
 | Swift | `ProcessInfo.processInfo.environment["X"]` |
 | Dart | `Platform.environment["X"]` |
 | Docker Compose | `${X}`, `${X:-default}`, `$X`, and `- X` or `X:` with no value under `environment:` |
+
+A `BaseSettings` field like `database_url: str` counts as a read of `DATABASE_URL`, with the class's `env_prefix` added in front. A field with `Field(alias="X")` or `validation_alias="X"` counts as a read of `X`.
 
 Compose files are found by name: `compose.yaml`, `docker-compose.yml` and variants like `docker-compose.override.yml`. An `environment:` entry with a fixed value, like `LOG_LEVEL: info`, isn't a read, so it's never reported.
 
@@ -115,7 +117,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.8.0
+    rev: v0.9.0
     hooks:
       - id: env-drift
 ```
