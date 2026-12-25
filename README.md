@@ -63,6 +63,19 @@ env-drift --fix --remove-unused              # also comment out entries nothing 
 env-drift --strict                           # also fail on unused or repeated entries
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
+env-drift --by-file                          # list missing names under each file that reads them
+```
+
+`--by-file` turns the missing list around, which helps when you're working through one file at a time:
+
+```
+Missing from .env.example, by the file that reads them:
+  api/webhooks.ts
+    14  STRIPE_WEBHOOK_SECRET
+  src/sentry.ts
+    3  SENTRY_DSN
+  worker/main.py
+    8  SENTRY_DSN
 ```
 
 `--fix` adds each missing name to the end of the example file with an empty value, so all that's left is to fill in a sensible placeholder. Nothing already in the file changes:
@@ -117,7 +130,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.9.0
+    rev: v0.10.0
     hooks:
       - id: env-drift
 ```

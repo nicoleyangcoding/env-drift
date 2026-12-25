@@ -297,6 +297,47 @@ def test_markdown_all_good(tmp_path, capsys):
     assert capsys.readouterr().out.startswith("All good")
 
 
+def test_by_file(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "A=\nOLD=\n",
+            "src/app.ts": "process.env.A\n" + "\n" * 8 + "process.env.STRIPE_KEY; process.env.SENTRY_DSN\n",
+            "worker/main.py": "os.getenv('SENTRY_DSN')\nos.getenv('SENTRY_DSN')\n",
+        },
+    )
+    assert cli.main([str(root), "--by-file"]) == 1
+    out = capsys.readouterr().out
+    assert out.startswith(
+        "Missing from .env.example, by the file that reads them:\n"
+        "  src/app.ts\n"
+        "    10  SENTRY_DSN\n"
+        "    10  STRIPE_KEY\n"
+        "  worker/main.py\n"
+        "    1  SENTRY_DSN\n"
+        "    2  SENTRY_DSN\n"
+        "\n"
+        "Unused in .env.example (nothing reads these):\n"
+    )
+    assert out.rstrip().endswith("2 missing, 1 unused, 1 documented and used.")
+    cli.main([str(root), "--by-file", "--format", "github"])
+    out = capsys.readouterr().out
+    assert "::error file=worker/main.py,line=2,title=env-drift::" in out
+    assert "  worker/main.py\n    1  SENTRY_DSN\n" in out
+
+
+def test_by_file_all_good(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "A=\n", "x.py": "os.getenv('A')"})
+    assert cli.main([str(root), "--by-file"]) == 0
+    assert capsys.readouterr().out.startswith("All good")
+
+
+def test_by_file_needs_text_output(tmp_path):
+    root = project(tmp_path, {".env.example": "A=\n"})
+    with pytest.raises(SystemExit):
+        cli.main([str(root), "--by-file", "--format", "json"])
+
+
 COMPOSE = """services:
   api:
     image: "app:${APP_TAG:-latest}"

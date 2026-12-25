@@ -21,7 +21,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] Config file (`.env-drift.toml`) for ignore lists and extra example files
 - [x] `--format markdown` for pasting into pull requests and wikis
 - [ ] `--format sarif` so findings show up in GitHub code scanning
-- [ ] Group the output by file with `--by-file`
+- [x] Group the output by file with `--by-file`
 
 ## 0.5
 - [ ] Also compare against `.env` (names only, never values) with `--local`, to show what your own setup is missing

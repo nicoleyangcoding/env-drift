@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Find environment variables your code reads that .env.example doesn't list, "
         "and listed ones nothing reads.",
         epilog="Examples:\n  env-drift\n  env-drift services/api --example services/api/.env.sample\n"
-        "  env-drift --ignore 'DEBUG_*' --strict",
+        "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
@@ -31,6 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--remove-unused", action="store_true", help="with --fix, also comment out entries nothing reads"
     )
     parser.add_argument("--format", choices=FORMATS, default="text")
+    parser.add_argument(
+        "--by-file", action="store_true", help="list missing names under each file that reads them"
+    )
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
 
@@ -40,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.remove_unused and not args.fix:
         parser.error("--remove-unused only works together with --fix")
+    if args.by_file and args.format not in ("text", "github"):
+        parser.error("--by-file only works with --format text or github")
     root = Path(args.path).resolve()
     if not root.is_dir():
         print(f"env-drift: {args.path} is not a folder", file=sys.stderr)
@@ -81,7 +86,10 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             print(f"Added to {shown}: {', '.join(missing)}", file=sys.stderr)
         result = check()
-    print(FORMATS[args.format](result))
+    if args.by_file:
+        print(FORMATS[args.format](result, by_file=True))
+    else:
+        print(FORMATS[args.format](result))
     return 1 if result.missing or (args.strict and (result.unused or result.repeated)) else 0
 
 

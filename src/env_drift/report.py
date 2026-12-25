@@ -90,9 +90,25 @@ def _where(uses: list[Use], limit: int = 3) -> str:
     return shown + (f" (+{len(places) - limit} more)" if len(places) > limit else "")
 
 
-def text(result: Result) -> str:
+def _missing_by_file(result: Result) -> list[str]:
+    files: dict[str, list[Use]] = {}
+    for uses in result.missing.values():
+        for use in uses:
+            files.setdefault(use.file, []).append(use)
+    out = [f"Missing from {result.example}, by the file that reads them:"]
+    for file in sorted(files):
+        uses = sorted(dict.fromkeys(files[file]), key=lambda use: (use.line, use.name))
+        width = max(len(str(use.line)) for use in uses)
+        out.append(f"  {file}")
+        out += [f"    {use.line:>{width}}  {use.name}" for use in uses]
+    return out + [""]
+
+
+def text(result: Result, by_file: bool = False) -> str:
     out = []
-    if result.missing:
+    if result.missing and by_file:
+        out += _missing_by_file(result)
+    elif result.missing:
         width = max(map(len, result.missing))
         out.append(f"Missing from {result.example} (your code reads these):")
         out += [f"  {name:<{width}}  {_where(uses)}" for name, uses in result.missing.items()]
@@ -159,7 +175,7 @@ def markdown(result: Result) -> str:
     return "\n".join(out)
 
 
-def github(result: Result) -> str:
+def github(result: Result, by_file: bool = False) -> str:
     """Workflow commands, so each problem shows up on the right line of the pull request."""
     out = []
     for name, uses in result.missing.items():
@@ -181,7 +197,7 @@ def github(result: Result) -> str:
                 f"::warning file={result.example},line={line},title=env-drift::"
                 f"{name} {problem} on line {first_line}"
             )
-    return "\n".join(out + [text(result)])
+    return "\n".join(out + [text(result, by_file)])
 
 
 def as_json(result: Result) -> str:

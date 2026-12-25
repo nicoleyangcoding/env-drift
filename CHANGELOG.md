@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-25
+
+### Added
+- `--by-file` lists missing names under each file that reads them, with line numbers, instead of by name. It works with the text and github formats
+
 ## [0.9.0] - 2026-12-24
 
 ### Added
