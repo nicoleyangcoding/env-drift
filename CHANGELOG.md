@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-26
+
+### Added
+- Warns when a value in the example file looks like a real secret (Stripe live keys, AWS access keys, GitHub, GitLab and Slack tokens, Google API keys, private keys, long random strings). Only the name and line are reported, never the value. `--strict` fails on them
+
 ## [0.10.0] - 2026-12-25
 
 ### Added

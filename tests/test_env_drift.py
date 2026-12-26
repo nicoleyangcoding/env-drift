@@ -499,3 +499,70 @@ def test_remove_unused_needs_fix(tmp_path, capsys):
 )
 def test_comment_out(before, after):
     assert example.comment_out(before, {"OLD"}) == after
+
+
+# Split up so the fake keys don't look real to secret scanners.
+STRIPE = "sk_" + "live_" + "4eC39HqLyjWDarjtT1zdp7dc"
+GITHUB = "gh" + "p_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+RANDOM = "Zq8" + "vP2xLm9TfR4kWb7NcY3hJ6sD1gQ5eUa0"
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        (f"STRIPE_KEY={STRIPE}", "a Stripe live key"),
+        ("AWS_ACCESS_KEY_ID=" + "AKIA" + "Q3EGRIZ7XKD5WPLM", "an AWS access key"),
+        (f'export GH_TOKEN="{GITHUB}"', "a GitHub token"),
+        ('SSH_KEY="-----BEGIN OPENSSH ' + "PRIVATE KEY-----", "a private key"),
+        (f"SESSION_SECRET={RANDOM}  # rotate monthly", "a long random string"),
+        ("COOKIE_SECRET=" + "9f86d081884c7d659a2feaa0c55ad015", "a long random string"),
+    ],
+)
+def test_secret_looking_values(line, reason):
+    assert example.secrets(f"A=\n{line}\n") == [(line.split("=")[0].removeprefix("export "), 2, reason)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "STRIPE_KEY=sk_" + "test_" + STRIPE[8:],
+        "STRIPE_KEY=sk_live_your_key_here",
+        "STRIPE_PUBLISHABLE_KEY=pk_" + "live_" + STRIPE[8:],
+        "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+        "SECRET_KEY=development_secret_key_123456789",
+        "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+        "REQUEST_ID=123e4567-e89b-12d3-a456-426614174000",
+        "BUILD=12345678901234567890123456789012345",
+        "TOKEN=<paste a token here>",
+        f"# OLD_KEY={STRIPE}",
+        "EMPTY=",
+    ],
+)
+def test_placeholders_are_not_secrets(line):
+    assert example.secrets(line + "\n") == []
+
+
+def test_secrets_report_never_prints_values(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": f"API_URL=\nSTRIPE_KEY={STRIPE}\n",
+            "x.py": "os.getenv('API_URL'); os.getenv('STRIPE_KEY')",
+        },
+    )
+    assert cli.main([str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "Possible real secrets in .env.example (replace them with placeholders):" in out
+    assert "  STRIPE_KEY  line 2 (looks like a Stripe live key)" in out
+    assert "0 missing, 0 unused, 1 possible secrets, 2 documented and used." in out
+    assert cli.main([str(root), "--strict"]) == 1
+    for form in ("json", "github", "markdown"):
+        cli.main([str(root), "--format", form])
+        out = capsys.readouterr().out
+        assert STRIPE not in out and "STRIPE_KEY" in out
+    cli.main([str(root), "--format", "json"])
+    assert json.loads(capsys.readouterr().out)["secrets"] == [
+        {"name": "STRIPE_KEY", "line": 2, "looks_like": "a Stripe live key"}
+    ]
+    assert cli.main([str(root), "--strict", "--ignore", "STRIPE_KEY"]) == 0
+    assert "possible secrets" not in capsys.readouterr().out

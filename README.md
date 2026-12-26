@@ -60,7 +60,7 @@ env-drift --example config/.env.sample       # use a different example file
 env-drift --ignore 'DEBUG_*' --ignore LOCAL  # skip names or globs
 env-drift --fix                              # add missing names to the example file
 env-drift --fix --remove-unused              # also comment out entries nothing reads
-env-drift --strict                           # also fail on unused or repeated entries
+env-drift --strict                           # also fail on unused, repeated or secret-looking entries
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
 env-drift --by-file                          # list missing names under each file that reads them
@@ -94,6 +94,16 @@ Add `--remove-unused` to comment out the entries nothing reads. They're kept as 
 ```
 
 env-drift also points out entries that appear twice in the example file, or whose names differ only by case (`API_KEY` and `Api_Key`), since only one of them can be the one your code reads.
+
+It also warns when a value in the example file looks like a real secret rather than a placeholder: a Stripe live key, an AWS access key, a GitHub, GitLab or Slack token, a Google API key, a private key, or a long random string. Only the name and line are shown, never the value:
+
+```
+Possible real secrets in .env.example (replace them with placeholders):
+  STRIPE_SECRET_KEY  line 4 (looks like a Stripe live key)
+  SESSION_SECRET     line 9 (looks like a long random string)
+```
+
+Values with words like `example`, `your` or `changeme`, Stripe test keys and publishable keys are left alone. If a key really was committed, rotate it as well, since it stays in the git history.
 
 Some entries are fine to leave unused, like a setting only one deploy needs. Mark them in the example file and they won't be reported:
 
@@ -130,7 +140,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.10.0
+    rev: v0.11.0
     hooks:
       - id: env-drift
 ```
@@ -143,7 +153,7 @@ Pass options with `args`, for example `args: [--strict, --ignore, "DEBUG_*"]`.
 
 ## Privacy
 
-It only reads variable *names* from your example file and source code. It never opens `.env` itself, never prints values, and makes no network requests. It only writes to a file when you pass `--fix`, and then only to the example file.
+It reads variable *names* from your source code, and names and values from the example file, so it can warn when a value there looks like a real secret. It never opens `.env` itself, never prints values, and makes no network requests. It only writes to a file when you pass `--fix`, and then only to the example file.
 
 ## Contributing
 

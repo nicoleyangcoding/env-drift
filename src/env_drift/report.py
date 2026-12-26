@@ -46,6 +46,7 @@ class Result:
     unused: dict[str, int]
     documented_and_used: int
     repeated: list[list[tuple[str, int]]] = field(default_factory=list)
+    secrets: list[tuple[str, int, str]] = field(default_factory=list)
 
 
 def compare(
@@ -55,6 +56,7 @@ def compare(
     ignore: list[str],
     optional: set[str] | frozenset[str] = frozenset(),
     repeated: list[list[tuple[str, int]]] | None = None,
+    secrets: list[tuple[str, int, str]] | None = None,
 ) -> Result:
     def skipped(name: str) -> bool:
         return (
@@ -75,7 +77,8 @@ def compare(
         if name not in every_name and name not in optional and not skipped(name)
     }
     used = sum(1 for name in read if name in documented)
-    return Result(example, missing, unused, used, list(repeated or []))
+    flagged = [entry for entry in secrets or [] if not skipped(entry[0])]
+    return Result(example, missing, unused, used, list(repeated or []), flagged)
 
 
 def _repeat_label(group: list[tuple[str, int]]) -> tuple[str, str]:
@@ -126,16 +129,24 @@ def text(result: Result, by_file: bool = False) -> str:
             lines = ", ".join(str(line) for _, line in group)
             out.append(f"  {label:<{width}}  lines {lines} ({reason})")
         out.append("")
+    if result.secrets:
+        width = max(len(name) for name, _, _ in result.secrets)
+        out.append(f"Possible real secrets in {result.example} (replace them with placeholders):")
+        out += [
+            f"  {name:<{width}}  line {line} (looks like {reason})" for name, line, reason in result.secrets
+        ]
+        out.append("")
     out.append(_summary(result))
     return "\n".join(out)
 
 
 def _summary(result: Result) -> str:
-    if not result.missing and not result.unused and not result.repeated:
+    if not result.missing and not result.unused and not result.repeated and not result.secrets:
         return f"All good: every variable your code reads is in {result.example}, and every entry is used."
     repeated = f"{len(result.repeated)} repeated, " if result.repeated else ""
+    secrets = f"{len(result.secrets)} possible secrets, " if result.secrets else ""
     return (
-        f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}"
+        f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}{secrets}"
         f"{result.documented_and_used} documented and used."
     )
 
@@ -171,6 +182,15 @@ def markdown(result: Result) -> str:
             lines = ", ".join(str(line) for _, line in group)
             out.append(f"| {' / '.join(map(_cell, spellings))} | {lines} | {reason} |")
         out.append("")
+    if result.secrets:
+        out += [
+            f"**Possible real secrets in {example}** (replace them with placeholders)",
+            "",
+            "| Variable | Line | Looks like |",
+            "| --- | --- | --- |",
+        ]
+        out += [f"| {_cell(name)} | {line} | {reason} |" for name, line, reason in result.secrets]
+        out.append("")
     out.append(_summary(result))
     return "\n".join(out)
 
@@ -197,6 +217,11 @@ def github(result: Result, by_file: bool = False) -> str:
                 f"::warning file={result.example},line={line},title=env-drift::"
                 f"{name} {problem} on line {first_line}"
             )
+    for name, line, reason in result.secrets:
+        out.append(
+            f"::warning file={result.example},line={line},title=env-drift::"
+            f"The value of {name} looks like {reason}. Use a placeholder instead"
+        )
     return "\n".join(out + [text(result, by_file)])
 
 
@@ -215,6 +240,9 @@ def as_json(result: Result) -> str:
                     "lines": [line for _, line in group],
                 }
                 for group in result.repeated
+            ],
+            "secrets": [
+                {"name": name, "line": line, "looks_like": reason} for name, line, reason in result.secrets
             ],
             "documented_and_used": result.documented_and_used,
         },

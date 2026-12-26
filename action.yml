@@ -16,7 +16,7 @@ inputs:
     description: Space-separated names or globs to skip, for example "DEBUG_* LOCAL_ONLY".
     default: ""
   strict:
-    description: Also fail when the example file has entries nothing reads.
+    description: Also fail when the example file has entries nothing reads, repeated entries, or values that look like real secrets.
     default: "false"
 
 runs:

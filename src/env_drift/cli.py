@@ -25,7 +25,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ignore", action="append", default=[], metavar="NAME", help="skip a name or glob (repeatable)"
     )
-    parser.add_argument("--strict", action="store_true", help="also fail on unused or repeated entries")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="also fail on unused or repeated entries, or values that look like real secrets",
+    )
     parser.add_argument("--fix", action="store_true", help="add missing names to the example file")
     parser.add_argument(
         "--remove-unused", action="store_true", help="with --fix, also comment out entries nothing reads"
@@ -69,7 +73,13 @@ def main(argv: list[str] | None = None) -> int:
     def check() -> report.Result:
         text = path.read_text(encoding="utf-8")
         return report.compare(
-            uses, example.parse(text), shown, args.ignore, example.optional(text), example.repeated(text)
+            uses,
+            example.parse(text),
+            shown,
+            args.ignore,
+            example.optional(text),
+            example.repeated(text),
+            example.secrets(text),
         )
 
     result = check()
@@ -90,7 +100,8 @@ def main(argv: list[str] | None = None) -> int:
         print(FORMATS[args.format](result, by_file=True))
     else:
         print(FORMATS[args.format](result))
-    return 1 if result.missing or (args.strict and (result.unused or result.repeated)) else 0
+    problems = result.unused or result.repeated or result.secrets
+    return 1 if result.missing or (args.strict and problems) else 0
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
-"""Read the variable names a .env.example file documents."""
+"""Read the variable names a .env.example file documents, and check its values look like placeholders."""
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Container
 from pathlib import Path
@@ -9,6 +10,22 @@ from pathlib import Path
 CANDIDATES = (".env.example", ".env.sample", ".env.template", ".env.dist", "example.env", ".env.defaults")
 _LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 _OPTIONAL = re.compile(r"#\s*env-drift:\s*optional\b", re.IGNORECASE)
+_KEYS = (
+    (re.compile(r"\b[sr]k_live_[0-9A-Za-z]{10,}"), "a Stripe live key"),
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "an AWS access key"),
+    (re.compile(r"\b(?:gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{22,})"), "a GitHub token"),
+    (re.compile(r"\bglpat-[0-9A-Za-z_-]{20,}"), "a GitLab token"),
+    (re.compile(r"\bxox[abprs]-[0-9A-Za-z-]{10,}"), "a Slack token"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}"), "a Google API key"),
+    (re.compile(r"\bsk-[0-9A-Za-z_-]{32,}"), "an sk- API key"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "a private key"),
+)
+# Test keys and publishable keys are meant to be shared.
+_SHAREABLE = re.compile(r"\b(?:[sr]k_test_|pk_(?:test|live)_)")
+_TOKEN = re.compile(r"[A-Za-z0-9+/=_.-]{32,}")
+_PLACEHOLDER = re.compile(
+    r"example|your|change|placeholder|dummy|fake|sample|replace|xxxx|\.\.\.|[<>{}]", re.IGNORECASE
+)
 
 
 def find(root: Path) -> Path | None:
@@ -45,6 +62,46 @@ def repeated(text: str) -> list[list[tuple[str, int]]]:
         if match:
             groups.setdefault(match.group(1).upper(), []).append((match.group(1), number))
     return [group for group in groups.values() if len(group) > 1]
+
+
+def secrets(text: str) -> list[tuple[str, int, str]]:
+    """Entries whose value looks like a real key or token rather than a placeholder, and why."""
+    found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = _LINE.match(line)
+        if not match:
+            continue
+        value = _value(line[match.end() :])
+        if not value or _PLACEHOLDER.search(value) or _SHAREABLE.search(value):
+            continue
+        reason = next((label for pattern, label in _KEYS if pattern.search(value)), None)
+        if reason is None and _random(value):
+            reason = "a long random string"
+        if reason:
+            found.append((match.group(1), number, reason))
+    return found
+
+
+def _value(rest: str) -> str:
+    rest = rest.strip()
+    quote = rest[:1]
+    if quote in ("'", '"', "`"):
+        end = rest.find(quote, 1)
+        return rest[1:end] if end > 0 else rest[1:]
+    return re.split(r"\s+#", rest, maxsplit=1)[0].strip()
+
+
+def _random(value: str) -> bool:
+    if not _TOKEN.fullmatch(value) or not re.search(r"\d", value) or not re.search(r"[A-Za-z]", value):
+        return False
+    hex_only = re.fullmatch(r"[0-9a-fA-F]+", value)
+    # Readable placeholders like dev_secret_key_123 rarely mix upper and lower case.
+    if not hex_only and not (re.search(r"[a-z]", value) and re.search(r"[A-Z]", value)):
+        return False
+    counts = [value.count(char) / len(value) for char in set(value)]
+    entropy = -sum(p * math.log2(p) for p in counts)
+    # Hex has only 16 symbols, so it can't score as high as mixed-case text.
+    return entropy >= (3.0 if hex_only else 4.0)
 
 
 def comment_out(text: str, names: Container[str]) -> str:

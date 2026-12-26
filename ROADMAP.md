@@ -27,7 +27,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] Also compare against `.env` (names only, never values) with `--local`, to show what your own setup is missing
 - [ ] Check that every name in the example also appears in the deployment config (`vercel.json`, `fly.toml`, `render.yaml`, `app.json`)
 - [x] Detect duplicate names in the example file and names that differ only by case
-- [ ] Warn about example values that look like real secrets (long random strings, `sk_live_`, `AKIA`)
+- [x] Warn about example values that look like real secrets (long random strings, `sk_live_`, `AKIA`)
 
 ## Later
 - [x] More languages: Elixir (`System.get_env`), Swift (`ProcessInfo.processInfo.environment`), Dart (`Platform.environment`), Deno `Deno.env.toObject` destructuring
@@ -37,5 +37,5 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] Generate a table of variables (name, where it's used, comment from the example) for the README
 
 ## Not planned
-- Reading or printing secret values. env-drift only ever looks at names.
+- Reading `.env` or printing any value. env-drift only ever reports names and line numbers.
 - Running code to resolve dynamic names.
