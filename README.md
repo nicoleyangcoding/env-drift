@@ -43,10 +43,13 @@ It exits with status 1 when something is missing, so it works as a check in [CI]
 | Swift | `ProcessInfo.processInfo.environment["X"]` |
 | Dart | `Platform.environment["X"]` |
 | Docker Compose | `${X}`, `${X:-default}`, `$X`, and `- X` or `X:` with no value under `environment:` |
+| Shell (`.sh`, `.bash`, `.zsh`), with `--include-shell` | `$X`, `${X}`, `${X:-default}`, `${#X}` |
 
 A `BaseSettings` field like `database_url: str` counts as a read of `DATABASE_URL`, with the class's `env_prefix` added in front. A field with `Field(alias="X")` or `validation_alias="X"` counts as a read of `X`.
 
 Compose files are found by name: `compose.yaml`, `docker-compose.yml` and variants like `docker-compose.override.yml`. An `environment:` entry with a fixed value, like `LOG_LEVEL: info`, isn't a read, so it's never reported.
+
+Shell scripts are only read with `--include-shell`, since most of what they expand is their own variables. To keep the noise down, only upper-case names count, a name stops counting once the script sets it (`X=...`, `export X=...`, `for X in`, `read X`), and comments, single-quoted text and quoted heredocs (`<<'EOF'`) are skipped. `X=${X:-default}` still counts as a read, and shell variables like `IFS`, `RANDOM` and `BASH_SOURCE` are never reported.
 
 The example file is the first of `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `example.env` or `.env.defaults` it finds, or whatever you pass with `--example`.
 
@@ -64,6 +67,7 @@ env-drift --strict                           # also fail on unused, repeated or 
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
 env-drift --by-file                          # list missing names under each file that reads them
+env-drift --include-shell                    # also check .sh, .bash and .zsh scripts
 ```
 
 `--by-file` turns the missing list around, which helps when you're working through one file at a time:
@@ -131,7 +135,7 @@ jobs:
       - uses: nicoleyangcoding/env-drift@v0
 ```
 
-Missing variables are marked on the exact line of the pull request, and the summary lands on the job page. Inputs: `path`, `example`, `ignore` (space-separated), `strict` (`true`/`false`).
+Missing variables are marked on the exact line of the pull request, and the summary lands on the job page. Inputs: `path`, `example`, `ignore` (space-separated), `strict` and `include-shell` (`true`/`false`).
 
 ## pre-commit
 
@@ -140,7 +144,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.11.0
+    rev: v0.12.0
     hooks:
       - id: env-drift
 ```

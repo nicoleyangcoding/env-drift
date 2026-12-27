@@ -18,6 +18,9 @@ inputs:
   strict:
     description: Also fail when the example file has entries nothing reads, repeated entries, or values that look like real secrets.
     default: "false"
+  include-shell:
+    description: Also check .sh, .bash and .zsh scripts.
+    default: "false"
 
 runs:
   using: composite
@@ -37,11 +40,13 @@ runs:
         EXAMPLE: ${{ inputs.example }}
         IGNORE: ${{ inputs.ignore }}
         STRICT: ${{ inputs.strict }}
+        INCLUDE_SHELL: ${{ inputs.include-shell }}
       run: |
         args=("$CHECK_PATH" --format github)
         [ -n "$EXAMPLE" ] && args+=(--example "$EXAMPLE")
         for pattern in $IGNORE; do args+=(--ignore "$pattern"); done
         [ "$STRICT" = "true" ] && args+=(--strict)
+        [ "$INCLUDE_SHELL" = "true" ] && args+=(--include-shell)
         set +e
         output=$(env-drift "${args[@]}")
         status=$?

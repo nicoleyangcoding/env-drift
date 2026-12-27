@@ -14,7 +14,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] JavaScript: `env.X` after `const env = process.env`, and `zod`/`envalid`/`t3-env` schemas
 - [ ] Next.js: warn when a `NEXT_PUBLIC_` name is read in server-only files, and the reverse
 - [ ] Vite: warn when client code reads a name without the `VITE_` prefix (it will be undefined)
-- [ ] Shell scripts: `${NAME}` and `$NAME` in `*.sh` files, behind `--include-shell`
+- [x] Shell scripts: `${NAME}` and `$NAME` in `*.sh` files, behind `--include-shell`
 
 ## 0.4
 - [ ] Monorepos: `--each` checks every folder that has its own example file and reports per folder

@@ -566,3 +566,67 @@ def test_secrets_report_never_prints_values(tmp_path, capsys):
     ]
     assert cli.main([str(root), "--strict", "--ignore", "STRIPE_KEY"]) == 0
     assert "possible secrets" not in capsys.readouterr().out
+
+
+SHELL = """#!/usr/bin/env bash
+set -euo pipefail
+# DEPLOY_COMMENTED is only mentioned here
+: "${DEPLOY_ENV:?set DEPLOY_ENV}"
+REGION=${AWS_REGION:-us-east-1}
+echo "Deploying $APP_NAME to $REGION"  # $IN_COMMENT
+echo 'literal $SINGLE_QUOTED' "and \\$ESCAPED"
+for FILE in *.txt; do echo "$FILE"; done
+name=local; echo "$name ${#API_TOKEN} ${!INDIRECT} $IFS $BASH_SOURCE"
+LOCAL_ONLY=1 # env-drift: ignore
+cat <<EOF2
+Host: $DB_HOST
+EOF2
+cat <<'EOF3'
+Not read: $QUOTED_HEREDOC
+EOF3
+echo "a multi-line
+string with $MULTI_LINE"
+echo 'open
+$STILL_LITERAL' $AFTER_QUOTE
+PORT="${PORT:-8080}"; echo "$PORT"
+psql <<< "$HERE_STRING"
+"""
+
+
+def test_shell_reads():
+    assert [(u.name, u.line) for u in scan.scan_text(SHELL, "deploy.sh")] == [
+        ("DEPLOY_ENV", 4),
+        ("AWS_REGION", 5),
+        ("APP_NAME", 6),
+        ("API_TOKEN", 9),
+        ("DB_HOST", 12),
+        ("MULTI_LINE", 18),
+        ("AFTER_QUOTE", 20),
+        ("PORT", 21),
+        ("HERE_STRING", 22),
+    ]
+
+
+@pytest.mark.parametrize("file", ["deploy.sh", "scripts/setup.bash", "bin/start.zsh"])
+def test_shell_file_names(file):
+    assert scan.language_of(file) == "sh"
+
+
+def test_shell_assignment_before_read():
+    text = "export TOKEN=abc\nreadonly LIMIT=3\ndeclare -x MODE=fast\nread -r ANSWER\necho $TOKEN $LIMIT $MODE $ANSWER $OUTSIDE\n"
+    assert names(text, "a.sh") == ["OUTSIDE"]
+
+
+def test_shell_only_with_flag(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "DOCUMENTED=\n",
+            "app.py": "os.getenv('DOCUMENTED')\n",
+            "deploy.sh": 'echo "$DEPLOY_KEY"\n',
+        },
+    )
+    assert cli.main([str(root)]) == 0
+    capsys.readouterr()
+    assert cli.main([str(root), "--include-shell"]) == 1
+    assert "DEPLOY_KEY" in capsys.readouterr().out

@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-27
+
+### Added
+- `--include-shell` also checks `.sh`, `.bash` and `.zsh` scripts for `$X`, `${X}` and `${X:-default}`. Only upper-case names count, names the script sets itself are skipped, and so are comments, single-quoted text and quoted heredocs. The Action has a matching `include-shell` input
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

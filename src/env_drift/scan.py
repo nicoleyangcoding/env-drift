@@ -51,6 +51,7 @@ SUFFIXES = {
     **dict.fromkeys((".ex", ".exs"), "ex"),
     ".swift": "swift",
     ".dart": "dart",
+    **dict.fromkeys((".sh", ".bash", ".zsh"), "sh"),
 }
 
 # const { API_URL, TOKEN: token, DEBUG = "0" } = process.env
@@ -71,6 +72,49 @@ _COMPOSE_READ = re.compile(rf"(?<!\$)(?:\$\$)*\$(?:\{{{NAME}(?=[}}:?+-])|{NAME})
 _COMPOSE_ENV_BLOCK = re.compile(r"^(\s*)environment:\s*(?:#.*)?$")
 # A name with no value under environment: passes the host's variable through to the container.
 _COMPOSE_PASS_THROUGH = re.compile(rf"^\s*(?:-\s*['\"]?{NAME}['\"]?|{NAME}:)\s*(?:#.*)?$")
+
+# $X, ${X}, ${X:-default}, ${#X}. Not ${!X}, which reads the variable that X names, or \$X.
+_SHELL_READ = re.compile(rf"(?<!\\)\$(?:\{{#?{NAME}(?=[}}:=?+#%/^,\[@*-])|{NAME})")
+_SHELL_ASSIGN = re.compile(
+    rf"(?:^|(?<=[\s;&|(]))(?:export\s+|local\s+|readonly\s+|(?:declare|typeset)\s+(?:-\w+\s+)*)?{NAME}\+?="
+)
+# Loop and read variables are set before anything else on their line runs.
+_SHELL_LOOP = _compile(rf"\bfor\s+{NAME}\s+in\b", rf"\bread\s+(?:-\w+\s+)*{NAME}")
+_HEREDOC = re.compile(r"<<-?\s*(\\?)(['\"]?)([A-Za-z_][\w-]*)\2")
+# Lower-case names are almost always the script's own variables.
+_SHELL_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+# Set by bash or zsh themselves.
+SHELL_BUILT_IN = {
+    "IFS",
+    "OLDPWD",
+    "RANDOM",
+    "LINENO",
+    "SECONDS",
+    "UID",
+    "EUID",
+    "PPID",
+    "SHLVL",
+    "OSTYPE",
+    "HOSTTYPE",
+    "MACHTYPE",
+    "REPLY",
+    "OPTARG",
+    "OPTIND",
+    "OPTERR",
+    "PIPESTATUS",
+    "FUNCNAME",
+    "GROUPS",
+    "COLUMNS",
+    "LINES",
+    "LOGNAME",
+    "PS1",
+    "PS2",
+    "PS3",
+    "PS4",
+    "BASH",
+    "BASHPID",
+}
+SHELL_BUILT_IN_PREFIXES = ("BASH_", "ZSH_", "LC_")
 
 SKIP_DIRS = {
     ".git",
@@ -140,6 +184,79 @@ def _compose_uses(text: str, file: str) -> list[Use]:
     return found
 
 
+def _shell_lines(text: str):
+    """Each line with comments, single-quoted text and quoted heredocs taken out, as the shell expands it."""
+    quote = None
+    pending: list[tuple[str, bool]] = []
+    heredoc = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        if heredoc:
+            delimiter, expands = heredoc
+            if line.strip() == delimiter:
+                heredoc = pending.pop(0) if pending else None
+            elif expands:
+                yield number, line, line
+            continue
+        kept = []
+        i = 0
+        while i < len(line):
+            c = line[i]
+            if quote == "'":
+                quote = None if c == "'" else quote
+                i += 1
+                continue
+            if c == "\\":
+                kept.append(line[i : i + 2])
+                i += 2
+                continue
+            if quote == '"':
+                quote = None if c == '"' else quote
+            elif c == "'":
+                quote = "'"
+                i += 1
+                continue
+            elif c == '"':
+                quote = '"'
+            elif c == "#" and (i == 0 or line[i - 1].isspace() or line[i - 1] in ";&|("):
+                break
+            elif line.startswith("<<<", i):
+                kept.append("<<<")
+                i += 3
+                continue
+            elif line.startswith("<<", i):
+                match = _HEREDOC.match(line, i)
+                if match:
+                    pending.append((match.group(3), not (match.group(1) or match.group(2))))
+                    i = match.end()
+                    continue
+            kept.append(c)
+            i += 1
+        if quote is None and pending:
+            heredoc = pending.pop(0)
+        yield number, line, "".join(kept)
+
+
+def _shell_uses(text: str, file: str) -> list[Use]:
+    found = []
+    assigned: set[str] = set()
+    for number, line, code in _shell_lines(text):
+        assigned.update(m.group(1) for p in _SHELL_LOOP for m in p.finditer(code))
+        if not _IGNORE.search(line):
+            names = [m.group(1) or m.group(2) for m in _SHELL_READ.finditer(code)]
+            found += [
+                Use(name, file, number)
+                for name in dict.fromkeys(names)
+                if name not in assigned
+                and _SHELL_NAME.fullmatch(name)
+                and name not in SHELL_BUILT_IN
+                and not name.startswith(SHELL_BUILT_IN_PREFIXES)
+            ]
+        # A script's own variable, once set, isn't read from the environment. Reads on the same line,
+        # like X=${X:-default}, still count.
+        assigned.update(m.group(1) for m in _SHELL_ASSIGN.finditer(code))
+    return found
+
+
 def _settings_uses(text: str, file: str) -> list[Use]:
     found = []
     lines = text.splitlines()
@@ -185,6 +302,8 @@ def scan_text(text: str, file: str) -> list[Use]:
         return []
     if language == "compose":
         return _compose_uses(text, file)
+    if language == "sh":
+        return _shell_uses(text, file)
     patterns = LANGUAGES[language]
     found = []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -199,7 +318,7 @@ def scan_text(text: str, file: str) -> list[Use]:
     return found
 
 
-def source_files(root: Path) -> list[Path]:
+def source_files(root: Path, include_shell: bool = False) -> list[Path]:
     """Files git knows about (tracked or new, minus ignored), or a plain walk outside a repo."""
     try:
         out = subprocess.run(
@@ -213,19 +332,20 @@ def source_files(root: Path) -> list[Path]:
         for folder, dirs, files in os.walk(root):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             paths += [Path(folder) / f for f in files]
+    skipped_languages = {None} if include_shell else {None, "sh"}
     return sorted(
         p
         for p in paths
-        if language_of(p.name)
+        if language_of(p.name) not in skipped_languages
         and not SKIP_DIRS.intersection(p.relative_to(root).parts)
         and p.is_file()
         and p.stat().st_size <= MAX_BYTES
     )
 
 
-def scan(root: Path) -> list[Use]:
+def scan(root: Path, include_shell: bool = False) -> list[Use]:
     uses = []
-    for path in source_files(root):
+    for path in source_files(root, include_shell):
         text = path.read_text(encoding="utf-8", errors="replace")
         uses += scan_text(text, path.relative_to(root).as_posix())
     return uses

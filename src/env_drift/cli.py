@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Find environment variables your code reads that .env.example doesn't list, "
         "and listed ones nothing reads.",
         epilog="Examples:\n  env-drift\n  env-drift services/api --example services/api/.env.sample\n"
-        "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file",
+        "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file\n  env-drift --include-shell",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
@@ -37,6 +37,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--format", choices=FORMATS, default="text")
     parser.add_argument(
         "--by-file", action="store_true", help="list missing names under each file that reads them"
+    )
+    parser.add_argument(
+        "--include-shell",
+        action="store_true",
+        help="also count $NAME and ${NAME} in .sh, .bash and .zsh files",
     )
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
@@ -68,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         shown = path.resolve().relative_to(root).as_posix()
     except ValueError:
         shown = str(path)
-    uses = scan.scan(root)
+    uses = scan.scan(root, args.include_shell)
 
     def check() -> report.Result:
         text = path.read_text(encoding="utf-8")
