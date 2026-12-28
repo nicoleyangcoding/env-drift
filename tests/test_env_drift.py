@@ -57,6 +57,13 @@ def names(text: str, file: str) -> list[str]:
             "Platform.environment['DART_KEY'] ?? Platform.environment[\"DART_URL\"]",
             ["DART_KEY", "DART_URL"],
         ),
+        ("a.ts", "const env = process.env\nenv.API_URL ?? env['FALLBACK_URL']", ["API_URL", "FALLBACK_URL"]),
+        ("a.ts", "const env: NodeJS.ProcessEnv = process.env;\nconst { A, B: b } = env", ["A", "B"]),
+        ("a.tsx", "let vars = import.meta.env\nvars.VITE_X", ["VITE_X"]),
+        ("a.ts", "const e = Bun.env, f = 1\ne.BUN_X", ["BUN_X"]),
+        ("a.ts", "const env = process.env\nconfig.env.NOT_ALIAS; myenv.NOT_EITHER", []),
+        ("a.ts", "const key = process.env[name]\nkey.NOT_A_READ", []),
+        ("a.py", "env = os.environ\nenv.NOT_JS", []),
         ("a.ts", "const key = process.env[name]", []),
         ("a.ts", "const { X } = process.envelope", []),
         ("notes.md", "process.env.NOT_CODE", []),
@@ -64,6 +71,11 @@ def names(text: str, file: str) -> list[str]:
 )
 def test_scan_text(file, line, expected):
     assert names(line, file) == expected
+
+
+def test_alias_reads_keep_their_line_and_inline_ignore():
+    text = "const env = process.env\n\nenv.A\nenv.B // env-drift: ignore\n"
+    assert [(u.name, u.line) for u in scan.scan_text(text, "a.js")] == [("A", 3)]
 
 
 def test_line_numbers():

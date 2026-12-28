@@ -32,7 +32,7 @@ It exits with status 1 when something is missing, so it works as a check in [CI]
 
 | Language | Reads it finds |
 | --- | --- |
-| JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `import.meta.env.X`, `Deno.env.get("X")`, `const { X } = Deno.env.toObject()`, `Bun.env.X` |
+| JavaScript, TypeScript, Vue, Svelte, Astro | `process.env.X`, `process.env["X"]`, `const { X } = process.env`, `env.X` after `const env = process.env`, `import.meta.env.X`, `Deno.env.get("X")`, `const { X } = Deno.env.toObject()`, `Bun.env.X` |
 | Python | `os.environ["X"]`, `os.environ.get("X")`, `os.environ.setdefault("X", ...)`, `os.getenv("X")`, and the fields of a pydantic `BaseSettings` class |
 | Ruby | `ENV["X"]`, `ENV.fetch("X")` |
 | Go | `os.Getenv("X")`, `os.LookupEnv("X")` |
@@ -144,7 +144,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.12.0
+    rev: v0.13.0
     hooks:
       - id: env-drift
 ```

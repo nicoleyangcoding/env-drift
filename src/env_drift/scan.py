@@ -54,10 +54,11 @@ SUFFIXES = {
     **dict.fromkeys((".sh", ".bash", ".zsh"), "sh"),
 }
 
+_ENV_OBJECT = r"(?:process\.env|import\.meta\.env|Bun\.env|Deno\.env\.toObject\(\s*\))(?![\w.\[])"
 # const { API_URL, TOKEN: token, DEBUG = "0" } = process.env
-_DESTRUCTURE = re.compile(
-    r"\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env|Bun\.env|Deno\.env\.toObject\(\s*\))(?![\w.])"
-)
+_DESTRUCTURE = re.compile(rf"\{{([^{{}}]*)\}}\s*=\s*{_ENV_OBJECT}")
+# const env = process.env, or const env: NodeJS.ProcessEnv = process.env
+_ALIAS = re.compile(rf"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*{_ENV_OBJECT}")
 # pydantic-settings fills each field of a BaseSettings class from the variable of the same name.
 _SETTINGS_CLASS = re.compile(r"^(\s*)class\s+\w+\s*\(([^)]*)\)\s*:")
 _SETTINGS_FIELD = re.compile(rf"^{NAME}\s*:(?!=)\s*(.*)$")
@@ -143,14 +144,24 @@ class Use:
     line: int
 
 
-def _destructured(line: str) -> list[str]:
+def _destructured(line: str, pattern: re.Pattern[str] = _DESTRUCTURE) -> list[str]:
     names = []
-    for match in _DESTRUCTURE.finditer(line):
+    for match in pattern.finditer(line):
         for part in match.group(1).split(","):
             key = part.split(":")[0].split("=")[0].strip()
             if re.fullmatch(NAME, key):
                 names.append(key)
     return names
+
+
+def _alias_patterns(text: str) -> tuple[list[re.Pattern[str]], re.Pattern[str] | None]:
+    """Reads through a variable that holds the whole environment, like env.X after const env = process.env."""
+    aliases = sorted({re.escape(m.group(1)) for m in _ALIAS.finditer(text)})
+    if not aliases:
+        return [], None
+    alias = rf"(?<![\w.$])(?:{'|'.join(aliases)})(?![\w$])"
+    reads = _compile(rf"{alias}\.{NAME}", rf"{alias}\[\s*{Q}{NAME}{Q}\s*\]")
+    return reads, re.compile(rf"\{{([^{{}}]*)\}}\s*=\s*{alias}")
 
 
 def language_of(file: str) -> str | None:
@@ -305,6 +316,7 @@ def scan_text(text: str, file: str) -> list[Use]:
     if language == "sh":
         return _shell_uses(text, file)
     patterns = LANGUAGES[language]
+    alias_reads, alias_destructure = _alias_patterns(text) if language == "js" else ([], None)
     found = []
     for number, line in enumerate(text.splitlines(), start=1):
         if _IGNORE.search(line):
@@ -312,6 +324,9 @@ def scan_text(text: str, file: str) -> list[Use]:
         names = [m.group(1) for p in patterns for m in p.finditer(line)]
         if language == "js":
             names += _destructured(line)
+            names += [m.group(1) for p in alias_reads for m in p.finditer(line)]
+            if alias_destructure:
+                names += _destructured(line, alias_destructure)
         found += [Use(name, file, number) for name in dict.fromkeys(names)]
     if language == "py":
         found = sorted(found + _settings_uses(text, file), key=lambda use: use.line)

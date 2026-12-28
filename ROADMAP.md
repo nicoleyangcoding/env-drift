@@ -11,7 +11,8 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 
 ## 0.3
 - [x] Python: `os.environ.setdefault("X", ...)` and pydantic `BaseSettings` field names
-- [ ] JavaScript: `env.X` after `const env = process.env`, and `zod`/`envalid`/`t3-env` schemas
+- [x] JavaScript: `env.X` after `const env = process.env`
+- [ ] JavaScript: `zod`/`envalid`/`t3-env` schemas
 - [ ] Next.js: warn when a `NEXT_PUBLIC_` name is read in server-only files, and the reverse
 - [ ] Vite: warn when client code reads a name without the `VITE_` prefix (it will be undefined)
 - [x] Shell scripts: `${NAME}` and `$NAME` in `*.sh` files, behind `--include-shell`

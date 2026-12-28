@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-28
+
+### Added
+- JavaScript and TypeScript: reads through a variable that holds the whole environment, like `env.X`, `env["X"]` and `const { X } = env` after `const env = process.env`. It works the same for `import.meta.env` and `Bun.env`
+
 ## [0.12.0] - 2026-12-27
 
 ### Added
