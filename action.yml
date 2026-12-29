@@ -21,6 +21,9 @@ inputs:
   include-shell:
     description: Also check .sh, .bash and .zsh scripts.
     default: "false"
+  sarif:
+    description: Also write the findings to this SARIF file, for github/codeql-action/upload-sarif.
+    default: ""
 
 runs:
   using: composite
@@ -41,14 +44,17 @@ runs:
         IGNORE: ${{ inputs.ignore }}
         STRICT: ${{ inputs.strict }}
         INCLUDE_SHELL: ${{ inputs.include-shell }}
+        SARIF: ${{ inputs.sarif }}
       run: |
-        args=("$CHECK_PATH" --format github)
+        args=("$CHECK_PATH")
         [ -n "$EXAMPLE" ] && args+=(--example "$EXAMPLE")
         for pattern in $IGNORE; do args+=(--ignore "$pattern"); done
         [ "$STRICT" = "true" ] && args+=(--strict)
         [ "$INCLUDE_SHELL" = "true" ] && args+=(--include-shell)
+        # Status 1 only means findings, which the check below reports.
+        [ -n "$SARIF" ] && { env-drift "${args[@]}" --format sarif > "$SARIF" || [ $? -eq 1 ]; }
         set +e
-        output=$(env-drift "${args[@]}")
+        output=$(env-drift "${args[@]}" --format github)
         status=$?
         set -e
         echo "$output"

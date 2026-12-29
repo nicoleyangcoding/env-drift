@@ -66,6 +66,7 @@ env-drift --fix --remove-unused              # also comment out entries nothing 
 env-drift --strict                           # also fail on unused, repeated or secret-looking entries
 env-drift --format json                      # for scripts
 env-drift --format markdown                  # tables to paste into a pull request or wiki
+env-drift --format sarif                     # for GitHub code scanning
 env-drift --by-file                          # list missing names under each file that reads them
 env-drift --include-shell                    # also check .sh, .bash and .zsh scripts
 ```
@@ -135,7 +136,26 @@ jobs:
       - uses: nicoleyangcoding/env-drift@v0
 ```
 
-Missing variables are marked on the exact line of the pull request, and the summary lands on the job page. Inputs: `path`, `example`, `ignore` (space-separated), `strict` and `include-shell` (`true`/`false`).
+Missing variables are marked on the exact line of the pull request, and the summary lands on the job page. Inputs: `path`, `example`, `ignore` (space-separated), `strict` and `include-shell` (`true`/`false`), and `sarif`.
+
+To keep the findings in the repository's Security tab as well, write a SARIF file and upload it:
+
+```yaml
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nicoleyangcoding/env-drift@v0
+        with:
+          sarif: env-drift.sarif
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: env-drift.sarif
+```
+
+Paths in the SARIF file are relative to the folder you run `env-drift` from, so run it from the repository root.
 
 ## pre-commit
 
@@ -144,7 +164,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.13.0
+    rev: v0.14.0
     hooks:
       - id: env-drift
 ```

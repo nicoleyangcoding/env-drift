@@ -5,7 +5,9 @@ from __future__ import annotations
 import fnmatch
 import json
 from dataclasses import dataclass, field
+from pathlib import PurePath
 
+from . import __version__
 from .scan import Use
 
 # Set by the OS, the shell, CI or the hosting platform, so nobody puts them in .env.example.
@@ -248,3 +250,64 @@ def as_json(result: Result) -> str:
         },
         indent=2,
     )
+
+
+_RULES = (
+    ("missing", "error", "Read in code but missing from the example file"),
+    ("unused", "warning", "Documented in the example file but never read"),
+    ("repeated", "warning", "Defined more than once in the example file"),
+    ("secret", "warning", "Example value looks like a real secret"),
+)
+
+
+def sarif(result: Result, base: str = "") -> str:
+    """SARIF 2.1.0 for GitHub code scanning. `base` is the checked folder relative to the repository root."""
+
+    def finding(rule: str, message: str, file: str, line: int) -> dict:
+        uri = PurePath(file).as_uri() if PurePath(file).is_absolute() else base + file
+        return {
+            "ruleId": rule,
+            "level": next(level for rule_id, level, _ in _RULES if rule_id == rule),
+            "message": {"text": message},
+            "locations": [
+                {"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": line}}}
+            ],
+        }
+
+    results = []
+    for name, uses in result.missing.items():
+        for use in uses:
+            message = f"{name} is read here but missing from {result.example}"
+            results.append(finding("missing", message, use.file, use.line))
+    for name, line in result.unused.items():
+        results.append(finding("unused", f"{name} is documented but never read", result.example, line))
+    for group in result.repeated:
+        first, first_line = group[0]
+        for name, line in group[1:]:
+            problem = "is already defined" if name == first else f"differs only by case from {first}"
+            message = f"{name} {problem} on line {first_line}"
+            results.append(finding("repeated", message, result.example, line))
+    for name, line, reason in result.secrets:
+        message = f"The value of {name} looks like {reason}. Use a placeholder instead"
+        results.append(finding("secret", message, result.example, line))
+    rules = [
+        {
+            "id": rule_id,
+            "shortDescription": {"text": description},
+            "defaultConfiguration": {"level": level},
+            "helpUri": "https://github.com/nicoleyangcoding/env-drift#readme",
+        }
+        for rule_id, level, description in _RULES
+    ]
+    driver = {
+        "name": "env-drift",
+        "version": __version__,
+        "informationUri": "https://github.com/nicoleyangcoding/env-drift",
+        "rules": rules,
+    }
+    log = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{"tool": {"driver": driver}, "results": results}],
+    }
+    return json.dumps(log, indent=2)

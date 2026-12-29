@@ -642,3 +642,53 @@ def test_shell_only_with_flag(tmp_path, capsys):
     capsys.readouterr()
     assert cli.main([str(root), "--include-shell"]) == 1
     assert "DEPLOY_KEY" in capsys.readouterr().out
+
+
+def test_sarif_format(tmp_path, capsys, monkeypatch):
+    root = project(
+        tmp_path,
+        {
+            "api/.env.example": "A=\nOLD=\nA=\nTOKEN=sk_live_" + "a1B2" * 6 + "\n",
+            "api/src/app.ts": "process.env.A\nprocess.env.STRIPE_KEY\nprocess.env.TOKEN\n",
+        },
+    )
+    monkeypatch.chdir(root)
+    assert cli.main(["api", "--format", "sarif"]) == 1
+    log = json.loads(capsys.readouterr().out)
+    assert log["version"] == "2.1.0"
+    run = log["runs"][0]
+    rules = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
+    assert rules == ["missing", "unused", "repeated", "secret"]
+    found = [
+        (
+            r["ruleId"],
+            r["level"],
+            r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            r["locations"][0]["physicalLocation"]["region"]["startLine"],
+        )
+        for r in run["results"]
+    ]
+    assert found == [
+        ("missing", "error", "api/src/app.ts", 2),
+        ("unused", "warning", "api/.env.example", 2),
+        ("repeated", "warning", "api/.env.example", 3),
+        ("secret", "warning", "api/.env.example", 4),
+    ]
+    assert "sk_live_" not in json.dumps(log)
+
+
+def test_sarif_all_good_has_no_results(tmp_path, capsys, monkeypatch):
+    root = project(tmp_path, {".env.example": "A=\n", "x.py": "os.getenv('A')"})
+    monkeypatch.chdir(root)
+    assert cli.main(["--format", "sarif"]) == 0
+    assert json.loads(capsys.readouterr().out)["runs"][0]["results"] == []
+
+
+def test_sarif_outside_working_folder_uses_paths_from_the_checked_folder(tmp_path, capsys, monkeypatch):
+    root = project(tmp_path / "repo", {".env.example": "", "app.py": "os.getenv('A')"})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert cli.main([str(root), "--format", "sarif"]) == 1
+    result = json.loads(capsys.readouterr().out)["runs"][0]["results"][0]
+    assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "app.py"

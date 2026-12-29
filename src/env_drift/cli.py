@@ -8,7 +8,13 @@ from pathlib import Path
 
 from . import __version__, example, report, scan
 
-FORMATS = {"text": report.text, "json": report.as_json, "github": report.github, "markdown": report.markdown}
+FORMATS = {
+    "text": report.text,
+    "json": report.as_json,
+    "github": report.github,
+    "markdown": report.markdown,
+    "sarif": report.sarif,
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -17,7 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Find environment variables your code reads that .env.example doesn't list, "
         "and listed ones nothing reads.",
         epilog="Examples:\n  env-drift\n  env-drift services/api --example services/api/.env.sample\n"
-        "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file\n  env-drift --include-shell",
+        "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file\n  env-drift --include-shell\n"
+        "  env-drift --format sarif > env-drift.sarif",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
@@ -45,6 +52,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
+
+
+def _base(root: Path) -> str:
+    # Code scanning wants paths from the repository root, which is where CI runs the check from.
+    try:
+        relative = root.relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return ""
+    return "" if relative == "." else relative + "/"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         result = check()
     if args.by_file:
         print(FORMATS[args.format](result, by_file=True))
+    elif args.format == "sarif":
+        print(report.sarif(result, _base(root)))
     else:
         print(FORMATS[args.format](result))
     problems = result.unused or result.repeated or result.secrets

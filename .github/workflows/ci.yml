@@ -41,3 +41,5 @@ jobs:
       - uses: ./
         with:
           path: examples/demo
+          sarif: env-drift.sarif
+      - run: python -c "import json; json.load(open('env-drift.sarif'))['runs'][0]['results']"

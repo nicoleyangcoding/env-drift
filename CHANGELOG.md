@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-29
+
+### Added
+- `--format sarif` writes the findings as SARIF 2.1.0, so they show up in GitHub code scanning. The Action has a matching `sarif` input that writes the file alongside the usual check
+
 ## [0.13.0] - 2026-12-28
 
 ### Added
