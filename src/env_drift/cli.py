@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
         "and listed ones nothing reads.",
         epilog="Examples:\n  env-drift\n  env-drift services/api --example services/api/.env.sample\n"
         "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file\n  env-drift --include-shell\n"
-        "  env-drift --format sarif > env-drift.sarif",
+        "  env-drift --local\n  env-drift --format sarif > env-drift.sarif",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
@@ -50,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also count $NAME and ${NAME} in .sh, .bash and .zsh files",
     )
+    parser.add_argument(
+        "--local",
+        nargs="?",
+        const="",
+        metavar="FILE",
+        help="also list names your .env doesn't set (default: .env in the folder; names only, never values)",
+    )
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
 
@@ -70,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--remove-unused only works together with --fix")
     if args.by_file and args.format not in ("text", "github"):
         parser.error("--by-file only works with --format text or github")
+    if args.local is not None and args.format == "sarif":
+        parser.error("--local is for your own machine and doesn't work with --format sarif")
     root = Path(args.path).resolve()
     if not root.is_dir():
         print(f"env-drift: {args.path} is not a folder", file=sys.stderr)
@@ -89,6 +98,18 @@ def main(argv: list[str] | None = None) -> int:
         shown = path.resolve().relative_to(root).as_posix()
     except ValueError:
         shown = str(path)
+    local = None
+    if args.local is not None:
+        local_path = Path(args.local) if args.local else root / ".env"
+        if not local_path.is_file():
+            print(f"env-drift: no {args.local or '.env'} found. Copy {shown} to start one.", file=sys.stderr)
+            return 2
+        try:
+            local_shown = local_path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            local_shown = str(local_path)
+        # parse() keeps names and line numbers only, so no value from .env is ever held or printed.
+        local = (local_shown, set(example.parse(local_path.read_text(encoding="utf-8", errors="replace"))))
     uses = scan.scan(root, args.include_shell)
 
     def check() -> report.Result:
@@ -101,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             example.optional(text),
             example.repeated(text),
             example.secrets(text),
+            local,
         )
 
     result = check()
@@ -124,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(FORMATS[args.format](result))
     problems = result.unused or result.repeated or result.secrets
-    return 1 if result.missing or (args.strict and problems) else 0
+    return 1 if result.missing or result.not_local or (args.strict and problems) else 0
 
 
 if __name__ == "__main__":

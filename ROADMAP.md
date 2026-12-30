@@ -25,7 +25,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [x] Group the output by file with `--by-file`
 
 ## 0.5
-- [ ] Also compare against `.env` (names only, never values) with `--local`, to show what your own setup is missing
+- [x] Also compare against `.env` (names only, never values) with `--local`, to show what your own setup is missing
 - [ ] Check that every name in the example also appears in the deployment config (`vercel.json`, `fly.toml`, `render.yaml`, `app.json`)
 - [x] Detect duplicate names in the example file and names that differ only by case
 - [x] Warn about example values that look like real secrets (long random strings, `sk_live_`, `AKIA`)
@@ -38,5 +38,5 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [ ] Generate a table of variables (name, where it's used, comment from the example) for the README
 
 ## Not planned
-- Reading `.env` or printing any value. env-drift only ever reports names and line numbers.
+- Reading values from `.env`, or printing any value. env-drift only ever reports names and line numbers.
 - Running code to resolve dynamic names.

@@ -49,6 +49,8 @@ class Result:
     documented_and_used: int
     repeated: list[list[tuple[str, int]]] = field(default_factory=list)
     secrets: list[tuple[str, int, str]] = field(default_factory=list)
+    local: str = ""
+    not_local: dict[str, int] = field(default_factory=dict)
 
 
 def compare(
@@ -59,6 +61,7 @@ def compare(
     optional: set[str] | frozenset[str] = frozenset(),
     repeated: list[list[tuple[str, int]]] | None = None,
     secrets: list[tuple[str, int, str]] | None = None,
+    local: tuple[str, set[str]] | None = None,
 ) -> Result:
     def skipped(name: str) -> bool:
         return (
@@ -80,7 +83,16 @@ def compare(
     }
     used = sum(1 for name in read if name in documented)
     flagged = [entry for entry in secrets or [] if not skipped(entry[0])]
-    return Result(example, missing, unused, used, list(repeated or []), flagged)
+    result = Result(example, missing, unused, used, list(repeated or []), flagged)
+    if local is not None:
+        result.local, have = local
+        # Only names the code reads: an entry nothing reads is already reported as unused.
+        result.not_local = {
+            name: line
+            for name, line in sorted(documented.items())
+            if name in read and name not in have and name not in optional
+        }
+    return result
 
 
 def _repeat_label(group: list[tuple[str, int]]) -> tuple[str, str]:
@@ -138,17 +150,25 @@ def text(result: Result, by_file: bool = False) -> str:
             f"  {name:<{width}}  line {line} (looks like {reason})" for name, line, reason in result.secrets
         ]
         out.append("")
+    if result.not_local:
+        width = max(map(len, result.not_local))
+        out.append(f"Not set in {result.local} (your code reads these and {result.example} lists them):")
+        out += [f"  {name:<{width}}  {result.example}:{line}" for name, line in result.not_local.items()]
+        out.append("")
     out.append(_summary(result))
     return "\n".join(out)
 
 
 def _summary(result: Result) -> str:
-    if not result.missing and not result.unused and not result.repeated and not result.secrets:
-        return f"All good: every variable your code reads is in {result.example}, and every entry is used."
+    problems = result.missing or result.unused or result.repeated or result.secrets
+    if not problems and not result.not_local:
+        good = f"All good: every variable your code reads is in {result.example}, and every entry is used."
+        return good + (f" {result.local} sets all of them." if result.local else "")
     repeated = f"{len(result.repeated)} repeated, " if result.repeated else ""
     secrets = f"{len(result.secrets)} possible secrets, " if result.secrets else ""
+    local = f"{len(result.not_local)} not set in {result.local}, " if result.not_local else ""
     return (
-        f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}{secrets}"
+        f"{len(result.missing)} missing, {len(result.unused)} unused, {repeated}{secrets}{local}"
         f"{result.documented_and_used} documented and used."
     )
 
@@ -193,6 +213,15 @@ def markdown(result: Result) -> str:
         ]
         out += [f"| {_cell(name)} | {line} | {reason} |" for name, line, reason in result.secrets]
         out.append("")
+    if result.not_local:
+        out += [
+            f"**Not set in {_cell(result.local)}** (your code reads these)",
+            "",
+            f"| Variable | Line in {example} |",
+            "| --- | --- |",
+        ]
+        out += [f"| {_cell(name)} | {line} |" for name, line in result.not_local.items()]
+        out.append("")
     out.append(_summary(result))
     return "\n".join(out)
 
@@ -228,28 +257,31 @@ def github(result: Result, by_file: bool = False) -> str:
 
 
 def as_json(result: Result) -> str:
-    return json.dumps(
-        {
-            "example": result.example,
-            "missing": [
-                {"name": name, "used_at": [f"{u.file}:{u.line}" for u in uses]}
-                for name, uses in result.missing.items()
-            ],
-            "unused": [{"name": name, "line": line} for name, line in result.unused.items()],
-            "repeated": [
-                {
-                    "names": list(dict.fromkeys(name for name, _ in group)),
-                    "lines": [line for _, line in group],
-                }
-                for group in result.repeated
-            ],
-            "secrets": [
-                {"name": name, "line": line, "looks_like": reason} for name, line, reason in result.secrets
-            ],
-            "documented_and_used": result.documented_and_used,
-        },
-        indent=2,
-    )
+    data = {
+        "example": result.example,
+        "missing": [
+            {"name": name, "used_at": [f"{u.file}:{u.line}" for u in uses]}
+            for name, uses in result.missing.items()
+        ],
+        "unused": [{"name": name, "line": line} for name, line in result.unused.items()],
+        "repeated": [
+            {
+                "names": list(dict.fromkeys(name for name, _ in group)),
+                "lines": [line for _, line in group],
+            }
+            for group in result.repeated
+        ],
+        "secrets": [
+            {"name": name, "line": line, "looks_like": reason} for name, line, reason in result.secrets
+        ],
+        "documented_and_used": result.documented_and_used,
+    }
+    if result.local:
+        data["local"] = {
+            "file": result.local,
+            "not_set": [{"name": name, "line": line} for name, line in result.not_local.items()],
+        }
+    return json.dumps(data, indent=2)
 
 
 _RULES = (

@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-30
+
+### Added
+- `--local` lists the names your code reads and the example file lists, but your own `.env` doesn't set, and exits with status 1 when there are any. Pass a file to check another one, like `--local .env.development`. Only names are read from it, never values
+
 ## [0.14.0] - 2026-12-29
 
 ### Added

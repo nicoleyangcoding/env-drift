@@ -69,6 +69,7 @@ env-drift --format markdown                  # tables to paste into a pull reque
 env-drift --format sarif                     # for GitHub code scanning
 env-drift --by-file                          # list missing names under each file that reads them
 env-drift --include-shell                    # also check .sh, .bash and .zsh scripts
+env-drift --local                            # also list names your own .env doesn't set
 ```
 
 `--by-file` turns the missing list around, which helps when you're working through one file at a time:
@@ -109,6 +110,15 @@ Possible real secrets in .env.example (replace them with placeholders):
 ```
 
 Values with words like `example`, `your` or `changeme`, Stripe test keys and publishable keys are left alone. If a key really was committed, rotate it as well, since it stays in the git history.
+
+`--local` checks your own setup too. It lists the names your code reads and the example file lists, but your `.env` doesn't set, so you know what to add after pulling someone else's changes. Pass a file to check a different one, like `--local .env.development`. Only the names in `.env` are read, never the values, and nothing about it is printed except the names it lacks:
+
+```
+Not set in .env (your code reads these and .env.example lists them):
+  STRIPE_WEBHOOK_SECRET  .env.example:7
+```
+
+It exits with status 1 when something is missing, so `env-drift --local && npm run dev` stops before a confusing startup error.
 
 Some entries are fine to leave unused, like a setting only one deploy needs. Mark them in the example file and they won't be reported:
 
@@ -164,7 +174,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.14.0
+    rev: v0.15.0
     hooks:
       - id: env-drift
 ```
@@ -177,7 +187,7 @@ Pass options with `args`, for example `args: [--strict, --ignore, "DEBUG_*"]`.
 
 ## Privacy
 
-It reads variable *names* from your source code, and names and values from the example file, so it can warn when a value there looks like a real secret. It never opens `.env` itself, never prints values, and makes no network requests. It only writes to a file when you pass `--fix`, and then only to the example file.
+It reads variable *names* from your source code, and names and values from the example file, so it can warn when a value there looks like a real secret. It only opens `.env` when you pass `--local`, and then reads just the names in it. It never prints values, and makes no network requests. It only writes to a file when you pass `--fix`, and then only to the example file.
 
 ## Contributing
 

@@ -692,3 +692,53 @@ def test_sarif_outside_working_folder_uses_paths_from_the_checked_folder(tmp_pat
     assert cli.main([str(root), "--format", "sarif"]) == 1
     result = json.loads(capsys.readouterr().out)["runs"][0]["results"][0]
     assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "app.py"
+
+
+def test_local_lists_names_dotenv_does_not_set(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "API_URL=\nDB_URL=\nSENTRY_DSN=  # env-drift: optional\nOLD_KEY=\n",
+            ".env": "API_URL=http://localhost:8000\n# DB_URL=postgres://me:hunter2@localhost/app\n",
+            "app.py": "os.getenv('API_URL'); os.getenv('DB_URL'); os.getenv('SENTRY_DSN')",
+        },
+    )
+    assert cli.main([str(root)]) == 0
+    assert "Not set" not in capsys.readouterr().out
+    assert cli.main([str(root), "--local"]) == 1
+    out = capsys.readouterr().out
+    assert (
+        "Not set in .env (your code reads these and .env.example lists them):\n  DB_URL  .env.example:2"
+        in out
+    )
+    assert "OLD_KEY  .env.example:4" not in out.split("Not set")[1]
+    assert "SENTRY_DSN" not in out
+    assert "0 missing, 1 unused, 1 not set in .env, 3 documented and used." in out
+    for form in ("text", "json", "github", "markdown"):
+        cli.main([str(root), "--local", "--format", form])
+        out = capsys.readouterr().out
+        assert "localhost" not in out and "hunter2" not in out
+    cli.main([str(root), "--local", "--format", "json"])
+    assert json.loads(capsys.readouterr().out)["local"] == {
+        "file": ".env",
+        "not_set": [{"name": "DB_URL", "line": 2}],
+    }
+
+
+def test_local_all_set(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {".env.example": "API_URL=\n", "dev.env": "export API_URL=x\n", "app.py": "os.getenv('API_URL')"},
+    )
+    assert cli.main([str(root), "--local", str(root / "dev.env")]) == 0
+    assert "dev.env sets all of them." in capsys.readouterr().out
+    cli.main([str(root), "--format", "json"])
+    assert "local" not in json.loads(capsys.readouterr().out)
+
+
+def test_local_needs_the_file(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "API_URL=\n", "app.py": "os.getenv('API_URL')"})
+    assert cli.main([str(root), "--local"]) == 2
+    assert "no .env found. Copy .env.example to start one." in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main([str(root), "--local", "--format", "sarif"])
