@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-31
+
+### Added
+- `--table` prints a Markdown table of every variable for a README: the files that read it, and the comment above it or after its value in the example file. Variables the example file doesn't list yet come last
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

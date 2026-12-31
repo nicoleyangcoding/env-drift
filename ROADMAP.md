@@ -35,7 +35,7 @@ Small, focused releases. Ideas and votes are welcome in [issues](https://github.
 - [x] A pre-commit hook definition (`.pre-commit-hooks.yaml`)
 - [ ] Publish to PyPI so `pipx install env-drift` works
 - [ ] Homebrew formula
-- [ ] Generate a table of variables (name, where it's used, comment from the example) for the README
+- [x] Generate a table of variables (name, where it's used, comment from the example) for the README
 
 ## Not planned
 - Reading values from `.env`, or printing any value. env-drift only ever reports names and line numbers.

@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
         "and listed ones nothing reads.",
         epilog="Examples:\n  env-drift\n  env-drift services/api --example services/api/.env.sample\n"
         "  env-drift --ignore 'DEBUG_*' --strict\n  env-drift --by-file\n  env-drift --include-shell\n"
-        "  env-drift --local\n  env-drift --format sarif > env-drift.sarif",
+        "  env-drift --local\n  env-drift --table\n  env-drift --format sarif > env-drift.sarif",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
@@ -57,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="also list names your .env doesn't set (default: .env in the folder; names only, never values)",
     )
+    parser.add_argument(
+        "--table",
+        action="store_true",
+        help="print a Markdown table of every variable, where it's used and its comment, for a README",
+    )
     parser.add_argument("--version", action="version", version=f"env-drift {__version__}")
     return parser
 
@@ -77,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--remove-unused only works together with --fix")
     if args.by_file and args.format not in ("text", "github"):
         parser.error("--by-file only works with --format text or github")
+    if args.table and (args.format != "text" or args.by_file or args.local is not None):
+        parser.error("--table prints its own Markdown and doesn't work with --format, --by-file or --local")
     if args.local is not None and args.format == "sarif":
         parser.error("--local is for your own machine and doesn't work with --format sarif")
     root = Path(args.path).resolve()
@@ -139,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             print(f"Added to {shown}: {', '.join(missing)}", file=sys.stderr)
         result = check()
+    if args.table:
+        text = path.read_text(encoding="utf-8")
+        print(report.table(uses, example.parse(text), example.descriptions(text), shown, args.ignore))
+        return 0
     if args.by_file:
         print(FORMATS[args.format](result, by_file=True))
     elif args.format == "sarif":

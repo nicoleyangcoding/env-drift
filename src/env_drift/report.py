@@ -53,6 +53,14 @@ class Result:
     not_local: dict[str, int] = field(default_factory=dict)
 
 
+def _skipped(name: str, ignore: list[str]) -> bool:
+    return (
+        name in BUILT_IN
+        or name.startswith(BUILT_IN_PREFIXES)
+        or any(fnmatch.fnmatchcase(name, pattern) for pattern in ignore)
+    )
+
+
 def compare(
     uses: list[Use],
     documented: dict[str, int],
@@ -63,26 +71,19 @@ def compare(
     secrets: list[tuple[str, int, str]] | None = None,
     local: tuple[str, set[str]] | None = None,
 ) -> Result:
-    def skipped(name: str) -> bool:
-        return (
-            name in BUILT_IN
-            or name.startswith(BUILT_IN_PREFIXES)
-            or any(fnmatch.fnmatchcase(name, pattern) for pattern in ignore)
-        )
-
     read: dict[str, list[Use]] = {}
     for use in uses:
-        if not skipped(use.name):
+        if not _skipped(use.name, ignore):
             read.setdefault(use.name, []).append(use)
     every_name = {use.name for use in uses}
     missing = {name: found for name, found in sorted(read.items()) if name not in documented}
     unused = {
         name: line
         for name, line in sorted(documented.items())
-        if name not in every_name and name not in optional and not skipped(name)
+        if name not in every_name and name not in optional and not _skipped(name, ignore)
     }
     used = sum(1 for name in read if name in documented)
-    flagged = [entry for entry in secrets or [] if not skipped(entry[0])]
+    flagged = [entry for entry in secrets or [] if not _skipped(entry[0], ignore)]
     result = Result(example, missing, unused, used, list(repeated or []), flagged)
     if local is not None:
         result.local, have = local
@@ -223,6 +224,28 @@ def markdown(result: Result) -> str:
         out += [f"| {_cell(name)} | {line} |" for name, line in result.not_local.items()]
         out.append("")
     out.append(_summary(result))
+    return "\n".join(out)
+
+
+def table(
+    uses: list[Use], documented: dict[str, int], described: dict[str, str], example: str, ignore: list[str]
+) -> str:
+    """A Markdown table of every variable, in the example file's order, for a README."""
+    files: dict[str, list[str]] = {}
+    for use in uses:
+        files.setdefault(use.name, [])
+        if use.file not in files[use.name]:
+            files[use.name].append(use.file)
+    undocumented = sorted(name for name in files if name not in documented and not _skipped(name, ignore))
+    out = ["| Variable | Used in | Description |", "| --- | --- | --- |"]
+    for name in [*sorted(documented, key=documented.__getitem__), *undocumented]:
+        found = files.get(name, [])
+        where = ", ".join(map(_cell, found[:3])) + (f" (+{len(found) - 3} more)" if len(found) > 3 else "")
+        if name in documented:
+            note = described.get(name, "").replace("|", "\\|")
+        else:
+            note = f"*Not in {_cell(example)} yet*"
+        out.append(f"| {_cell(name)} | {where or 'nothing reads it'} | {note} |")
     return "\n".join(out)
 
 

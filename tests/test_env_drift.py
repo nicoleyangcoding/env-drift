@@ -742,3 +742,52 @@ def test_local_needs_the_file(tmp_path, capsys):
     assert "no .env found. Copy .env.example to start one." in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main([str(root), "--local", "--format", "sarif"])
+
+
+def test_descriptions():
+    text = (
+        "# Database\n\n"
+        "# Postgres connection string,\n# with the password\nDATABASE_URL=\n"
+        "PORT=3000  # the port to listen on\n"
+        'TITLE="My # app"  # shown in the header\n'
+        "OPEN='spans\nlines'  # not read\n"
+        "URL=http://x/#anchor\n"
+        "SENTRY_DSN=  # env-drift: optional\n"
+        "# used in app.py\nNEW=\n"
+        "# Old\n# LEGACY=1\nAFTER_OLD=\n"
+    )
+    assert example.descriptions(text) == {
+        "DATABASE_URL": "Postgres connection string, with the password",
+        "PORT": "the port to listen on",
+        "TITLE": "shown in the header",
+    }
+
+
+def test_table(tmp_path, capsys):
+    root = project(
+        tmp_path,
+        {
+            ".env.example": "# Postgres connection string\nDB_URL=\nPORT=3000  # a | b\nOLD=\nLOCAL=\n",
+            "app.py": "os.getenv('DB_URL'); os.getenv('PORT'); os.getenv('NEW'); os.getenv('HOME')",
+            "web.ts": "process.env.DB_URL; process.env.SKIP_ME; process.env.LOCAL",
+        },
+    )
+    assert cli.main([str(root), "--table", "--ignore", "SKIP_*", "--ignore", "LOCAL"]) == 0
+    assert capsys.readouterr().out == (
+        "| Variable | Used in | Description |\n"
+        "| --- | --- | --- |\n"
+        "| `DB_URL` | `app.py`, `web.ts` | Postgres connection string |\n"
+        "| `PORT` | `app.py` | a \\| b |\n"
+        "| `OLD` | nothing reads it |  |\n"
+        "| `LOCAL` | `web.ts` |  |\n"
+        "| `NEW` | `app.py` | *Not in `.env.example` yet* |\n"
+    )
+
+
+def test_table_works_alone(tmp_path, capsys):
+    root = project(tmp_path, {".env.example": "A=\n"})
+    for extra in (["--format", "json"], ["--by-file"], ["--local"]):
+        with pytest.raises(SystemExit) as error:
+            cli.main([str(root), "--table", *extra])
+        assert error.value.code == 2
+        assert "--table" in capsys.readouterr().err

@@ -10,6 +10,7 @@ from pathlib import Path
 CANDIDATES = (".env.example", ".env.sample", ".env.template", ".env.dist", "example.env", ".env.defaults")
 _LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 _OPTIONAL = re.compile(r"#\s*env-drift:\s*optional\b", re.IGNORECASE)
+_DIRECTIVE = re.compile(r"env-drift:\s*\w+", re.IGNORECASE)
 _KEYS = (
     (re.compile(r"\b[sr]k_live_[0-9A-Za-z]{10,}"), "a Stripe live key"),
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "an AWS access key"),
@@ -52,6 +53,43 @@ def optional(text: str) -> set[str]:
         for line in text.splitlines()
         if (match := _LINE.match(line)) and _OPTIONAL.search(line, match.end())
     }
+
+
+def descriptions(text: str) -> dict[str, str]:
+    """What the file says about each name: the comment lines right above it, or a comment after the value."""
+    lines = text.splitlines()
+    found: dict[str, str] = {}
+    for index, line in enumerate(lines):
+        match = _LINE.match(line)
+        if not match or match.group(1) in found:
+            continue
+        above = []
+        for previous in reversed(lines[:index]):
+            comment = previous.strip()
+            if not comment.startswith("#") or _LINE.match(comment.lstrip("# ")):
+                break
+            above.append(comment.lstrip("#").strip())
+        # The "used in" lines --fix writes say what the table already shows.
+        parts = [part for part in reversed(above) if part and not part.startswith("used in ")]
+        if not parts:
+            parts = [_comment(line[match.end() :])]
+        description = " ".join(_DIRECTIVE.sub("", part).strip() for part in parts).strip()
+        if description:
+            found[match.group(1)] = description
+    return found
+
+
+def _comment(rest: str) -> str:
+    rest = rest.strip()
+    quote = rest[:1]
+    if quote in ("'", '"', "`"):
+        end = rest.find(quote, 1)
+        if end < 0:
+            return ""
+        rest = rest[end + 1 :].strip()
+        return rest[1:] if rest.startswith("#") else ""
+    parts = re.split(r"(?:^|\s+)#", rest, maxsplit=1)
+    return parts[1] if len(parts) > 1 else ""
 
 
 def repeated(text: str) -> list[list[tuple[str, int]]]:

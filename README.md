@@ -70,6 +70,7 @@ env-drift --format sarif                     # for GitHub code scanning
 env-drift --by-file                          # list missing names under each file that reads them
 env-drift --include-shell                    # also check .sh, .bash and .zsh scripts
 env-drift --local                            # also list names your own .env doesn't set
+env-drift --table                            # a Markdown table of every variable, for a README
 ```
 
 `--by-file` turns the missing list around, which helps when you're working through one file at a time:
@@ -119,6 +120,17 @@ Not set in .env (your code reads these and .env.example lists them):
 ```
 
 It exits with status 1 when something is missing, so `env-drift --local && npm run dev` stops before a confusing startup error.
+
+`--table` prints a Markdown table of every variable to paste into your README: where each one is used and what the example file says about it. The description is the comment right above an entry, or the one after its value. Variables your code reads that the example file doesn't list come last:
+
+```
+| Variable | Used in | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | `src/db.ts`, `worker/main.py` | Postgres connection string |
+| `PORT` | `src/server.ts` | The port the server listens on |
+| `SENTRY_DSN` | `src/sentry.ts` | Optional. Errors are only reported when it's set |
+| `STRIPE_WEBHOOK_SECRET` | `api/webhooks.ts` | *Not in `.env.example` yet* |
+```
 
 Some entries are fine to leave unused, like a setting only one deploy needs. Mark them in the example file and they won't be reported:
 
@@ -174,7 +186,7 @@ To check before every commit, add this to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/nicoleyangcoding/env-drift
-    rev: v0.15.0
+    rev: v0.16.0
     hooks:
       - id: env-drift
 ```
